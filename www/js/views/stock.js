@@ -1,9 +1,9 @@
 // Everything you have, filterable by place, aisle and freshness.
 
-import { state, itemStatus, needsBuying, buyLabel, fmtQty, adjustQty, catOf, sectionById, daysBetween, today, tint } from '../store.js';
+import { state, itemStatus, needsBuying, buyLabel, pullOf, pullNowWhy, isPullNow, groupOf, fmtQty, adjustQty, catOf, sectionById, daysBetween, today, tint } from '../store.js';
 import { CATEGORIES } from '../data/foods.js';
 import { esc, icon, $, $$, segmented, imgOrEmoji, haptic, toast } from '../ui/dom.js';
-import { showItem, crumb, labelWalk } from '../ui/itemSheet.js';
+import { showItem, crumb, labelWalk, pullTag } from '../ui/itemSheet.js';
 import { visibleItem } from '../ui/boxes.js';
 
 const ui = { q: '', zone: 'all', cat: 'all', status: 'all', group: 'zone' };
@@ -17,7 +17,7 @@ export function render(root, params = {}) {
     <div style="margin:6px 12px 0"><div class="seg" data-status>${[['all', 'All'], ['expiring', 'Use soon'], ['low', 'Low'], ['undated', 'Undated']].map(([v, l]) => `<button data-v="${v}" class="${ui.status === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>
     <div class="row" style="margin:10px 16px 0;justify-content:space-between">
       <span class="small muted" data-summary></span>
-      <div class="row" style="gap:6px"><span class="small muted">Group</span><select class="input" style="height:34px;width:auto;font-size:13px;padding:0 10px" data-group>${[['zone', 'Location'], ['cat', 'Aisle'], ['exp', 'Expiry']].map(([v, l]) => `<option value="${v}" ${ui.group === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+      <div class="row" style="gap:6px"><span class="small muted">Group</span><select class="input" style="height:34px;width:auto;font-size:13px;padding:0 10px" data-group>${[['zone', 'Location'], ['pull', 'Grab order'], ['cat', 'Aisle'], ['exp', 'Expiry']].map(([v, l]) => `<option value="${v}" ${ui.group === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
     </div>
     <div class="list" data-list></div>`;
   const q = $('[data-q]', root);
@@ -66,6 +66,8 @@ function draw(root) {
       const d = i.expires ? daysBetween(today(), i.expires) : null;
       return d == null ? ['z', 'No date'] : d < 0 ? ['a', '⚠️ Expired'] : d <= 3 ? ['b', '⏰ Next 3 days'] : d <= 7 ? ['c', 'This week'] : d <= 30 ? ['d', 'This month'] : ['e', 'Later'];
     }
+    // what's in reach (and what should be: opened, going bad, used a lot), then the next ones, then what's put away
+    if (ui.group === 'pull') return isPullNow(i) ? ['a', '🟢 Pull now'] : pullOf(i) === 'later' ? ['b', '🟡 Pull later'] : ['c', '🟣 Stock'];
     const s = sectionById(i.sectionId); return [s?.zone.id || 'zz', s ? s.zone.name : 'Unsorted'];
   };
   for (const i of list) { const [k, label] = keyOf(i); if (!groups.has(k)) groups.set(k, { label, items: [] }); groups.get(k).items.push(i); }
@@ -86,7 +88,7 @@ function row(i) {
   return `<div class="irow" data-item="${i.id}" role="button" tabindex="0" style="${tint(i.cat)}">
     <span class="em">${imgOrEmoji(i, '')}</span>
     <span class="t"><b>${esc(i.name)}${i.batches?.length ? ` <span class="pill" style="font-size:10px">${i.batches.length} batches</span>` : ''}</b><small>📍 ${esc(crumb(i))}</small>
-      <span class="row" style="gap:4px;margin-top:3px">${st.label ? `<span class="pill ${st.key}">${st.label}</span>` : ''}${low ? `<span class="pill low">${buyLabel(i)}</span>` : ''}${i.opened ? '<span class="pill">Opened</span>' : ''}</span></span>
+      <span class="row" style="gap:4px;margin-top:3px">${st.label ? `<span class="pill ${st.key}">${st.label}</span>` : ''}${low ? `<span class="pill low">${buyLabel(i)}</span>` : ''}${i.opened ? '<span class="pill">Opened</span>' : ''}${pullOf(i) !== 'now' || groupOf(i).length > 1 ? pullTag(i) : ''}${pullOf(i) !== 'now' && pullNowWhy(i) && pullNowWhy(i) !== 'Opened' ? `<span class="pill soon">⏰ ${pullNowWhy(i)}</span>` : ''}</span></span>
     <span class="mini-step"><button data-step="-1" data-id="${i.id}" aria-label="Less">−</button><span>${fmtQty(i.qty)} <small class="muted">${esc(i.unit)}</small></span><button data-step="1" data-id="${i.id}" aria-label="More">+</button></span>
   </div>`;
 }

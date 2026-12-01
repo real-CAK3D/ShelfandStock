@@ -1,6 +1,6 @@
 // Home: the illustrated house, room by room. Tap a door to swing it open and look inside.
 
-import { state, itemStatus, needsBuying, fmtDate, fmtQty, recipeById, recipeMatch, today, suggestions, sectionById, allRecipes, subscribe, tint } from '../store.js';
+import { state, itemStatus, needsBuying, pullOf, groupOf, fmtDate, fmtQty, recipeById, recipeMatch, today, suggestions, sectionById, allRecipes, subscribe, tint } from '../store.js';
 import { FOOD_BY_ID } from '../data/foods.js';
 import { HOUSE_ROOMS } from '../data/layout.js';
 import { esc, attr, icon, $, $$, countUp, imgOrEmoji, haptic } from '../ui/dom.js';
@@ -406,7 +406,7 @@ export function openZone(zoneId, { origin, highlight, section } = {}) {
               <h3>${esc(title)} <span style="opacity:.6;font-weight:600">${its.length + bxs.length}</span>${its.length && !door && !boxy ? `<button class="btn btn-sm" style="margin-left:auto;height:28px;font-size:11.5px;background:rgba(255,255,255,.18);color:inherit" data-labelsec="${s.id}">🏷️${z.layout === 'french' ? '' : ' Label shelf'}</button>` : ''}${boxy ? `<button class="btn btn-sm" style="margin-left:auto;height:28px;font-size:11.5px;background:rgba(255,255,255,.18);color:inherit" data-pack="${s.id}">📦 Pack</button>` : ''}</h3>
               ${boxy ? `<div class="shelf-boxes">${bxs.map(b => boxTileHTML(b)).join('')}${z.kind === 'rack' ? `<button class="sbox add" data-newbox="${s.id}" aria-label="Add a box to ${attr(s.name)}">＋<small>Box</small></button>` : ''}</div>` : ''}
               <div class="shelf-items">
-                ${its.map((i, n) => { const st = itemStatus(i); const k = st.key === 'ok' || st.key === 'none' ? (needsBuying(i) ? 'low' : '') : st.key; return `<button class="jar ${highlight === i.id ? 'hl' : ''}" data-item="${i.id}" style="animation-delay:${n * .04}s;${tint(i.cat)}">${k ? `<span class="st ${k}"></span>` : ''}${imgOrEmoji(i)}<div class="nm">${esc(i.name)}</div><div class="qt">${fmtQty(i.qty)} ${esc(i.unit)}</div></button>`; }).join('')}
+                ${its.map((i, n) => { const st = itemStatus(i); const k = st.key === 'ok' || st.key === 'none' ? (needsBuying(i) ? 'low' : '') : st.key; const pl = pullOf(i), tag = pl !== 'now' || groupOf(i).length > 1; return `<button class="jar ${highlight === i.id ? 'hl' : ''} pull-${pl}" data-item="${i.id}" style="animation-delay:${n * .04}s;${tint(i.cat)}">${k ? `<span class="st ${k}"></span>` : ''}${tag ? `<span class="pt ${pl}">${{ now: 'Now', later: 'Later', stock: 'Stock' }[pl]}</span>` : ''}${imgOrEmoji(i)}<div class="nm">${esc(i.name)}</div><div class="qt">${fmtQty(i.qty)} ${esc(i.unit)}</div></button>`; }).join('')}
                 <button class="add-jar" data-addsec="${s.id}" aria-label="Add to ${attr(s.name)}">＋</button>
               </div>
             </div>`;

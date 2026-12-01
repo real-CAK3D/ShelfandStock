@@ -134,7 +134,7 @@ const ROWS = [
   ['Quinoa', '🌾', 'grains', C, 0, 0, 730, 'lb', ''],
   ['Breadcrumbs', '🍞', 'grains', C, 0, 0, 180, 'canister', 'panko,bread crumbs'],
   ['Cereal', '🥣', 'grains', C, 0, 0, 180, 'box', 'cheerios,corn flakes'],
-  ['Ramen', '🍜', 'grains', C, 0, 0, 365, 'pack', 'instant noodles'],
+  ['Ramen', '🍜', 'grains', C, 0, 0, 365, 'pack', 'instant noodles,ramen noodles,instant ramen,top ramen,cup noodles,cup of noodles,maruchan,ramen noodle soup'],
   ['Stuffing Mix', '🍞', 'grains', C, 0, 0, 180, 'box', 'stuffing,stove top'],
   ['Crackers', '🧇', 'snacks', C, 0, 0, 180, 'box', 'saltines,ritz'],
   // Canned & jarred

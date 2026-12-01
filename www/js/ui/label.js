@@ -5,13 +5,13 @@ const DV = { fat: 78, satFat: 20, chol: 300, sodium: 2300, carbs: 275, fiber: 28
 const pct = (v, k) => v == null ? '' : `<b>${Math.round((v / DV[k]) * 100)}%</b>`;
 const g = (v, u = 'g') => v == null ? '—' : `${v}${u}`;
 
-export function nutritionLabel(off) {
+export function nutritionLabel(off, source = 'Open Food Facts') {
   if (!off?.nutrition) return '';
   const n = off.nutrition;
   if ([n.kcal, n.fat, n.carbs, n.protein].every(v => v == null)) return '<p class="muted small">No nutrition data on file for this product.</p>';
   return `<div class="nf">
     <h3>Nutrition Facts</h3>
-    <div class="r" style="border:0"><b>Serving size</b><b>${esc(n.per)}</b></div>
+    ${n.servings ? `<div class="small">${esc(n.servings)} servings per container</div>` : ''}<div class="r" style="border:0"><b>Serving size</b><b>${esc(n.per || '—')}</b></div>
     <div class="bar10"></div>
     <div class="small"><b>Amount per serving</b></div>
     <div class="cal"><span>Calories</span><span>${n.kcal ?? '—'}</span></div>
@@ -27,7 +27,7 @@ export function nutritionLabel(off) {
     <div class="r ind"><span>Total Sugars ${g(n.sugars)}</span><span></span></div>
     <div class="r"><span><b>Protein</b> ${g(n.protein)}</span><span></span></div>
     <div class="bar10"></div>
-    <div class="fine">* Percent Daily Values are based on a 2,000 calorie diet. Data: Open Food Facts${n.per === '100 g' ? ', per 100 g' : ''}.</div>
+    <div class="fine">* Percent Daily Values are based on a 2,000 calorie diet. Data: ${esc(source)}${n.per === '100 g' ? ', per 100 g' : ''}.</div>
   </div>`;
 }
 

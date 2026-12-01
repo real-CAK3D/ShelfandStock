@@ -9,7 +9,7 @@ import { iso } from './data/holidays.js';
 const KEY = 'shelfstock.state';
 const OLD_KEY = 'larder.state'; // before the rename to Shelf & Stock
 const VERSION = 15;
-export const APP_VERSION = '1.12.0'; // shown in Settings; android/app/build.gradle's versionName matches it
+export const APP_VERSION = '1.13.0'; // shown in Settings; android/app/build.gradle's versionName matches it
 
 // Who is signed in on this phone (see services/people.js); read directly to avoid an import cycle.
 export const who = () => { try { return localStorage.getItem('shelfstock.session'); } catch { return null; } };
@@ -126,8 +126,20 @@ const MIGRATIONS = {
 export const cleanEmoji = (e, fallback = '📦') => String(e ?? '').replace(/[<>&"'`\\]/g, '').trim().slice(0, 16) || fallback;
 const cleanImg = u => typeof u === 'string' && /^(data:image\/[a-z+.-]+;base64,[a-z0-9+/=]+|https:\/\/[^"'<>\s`]+)$/i.test(u) ? u : '';
 const cleanColor = c => typeof c === 'string' && /^(#[0-9a-f]{3,8}|[a-z]{3,20})$/i.test(c) ? c : '#a0703e';
+// an item's own label: photos of the nutrition facts and ingredients (ids into the photo store) and what they say
+const isPhotoId = p => typeof p === 'string' && /^[a-z0-9_-]{4,64}$/i.test(p);
+const cleanPics = p => Object.fromEntries(['front', 'nutrition', 'ingredients'].filter(k => isPhotoId(p?.[k])).map(k => [k, p[k]]));
+export const NUTRIENTS = ['kcal', 'fat', 'satFat', 'transFat', 'chol', 'sodium', 'carbs', 'fiber', 'sugars', 'protein'];
+function cleanFacts(f) {
+  const n = f?.nutrition || {}, num = v => v === '' || v == null || !isFinite(Number(v)) ? null : Math.round(Number(v) * 10) / 10;
+  return {
+    nutrition: { per: String(n.per ?? '').slice(0, 40), servings: String(n.servings ?? '').slice(0, 20), ...Object.fromEntries(NUTRIENTS.map(k => [k, num(n[k])])) },
+    ingredients: String(f?.ingredients ?? '').slice(0, 3000),
+    allergens: (Array.isArray(f?.allergens) ? f.allergens : []).map(a => String(a).slice(0, 30)).filter(Boolean).slice(0, 14),
+  };
+}
 export function sanitize(s) {
-  for (const i of s.items || []) { i.emoji = cleanEmoji(i.emoji); if (i.image) i.image = cleanImg(i.image); }
+  for (const i of s.items || []) { i.emoji = cleanEmoji(i.emoji); if (i.image) i.image = cleanImg(i.image); if (i.labelPics) i.labelPics = cleanPics(i.labelPics); if (i.facts) i.facts = cleanFacts(i.facts); }
   for (const e of s.shopping || []) if (e.emoji != null) e.emoji = cleanEmoji(e.emoji, '🛒');
   for (const e of s.events || []) if (e.emoji != null) e.emoji = cleanEmoji(e.emoji, '🍽️');
   for (const r of s.recipes || []) { r.emoji = cleanEmoji(r.emoji, '🍲'); if (r.image) r.image = cleanImg(r.image); }
@@ -267,7 +279,8 @@ export function span(d, long = false) {
   return long ? `${y} year${y === 1 ? '' : 's'}` : `${y}yr`;
 }
 
-export const isLow =it => it.minQty != null && it.minQty !== '' && Number(it.qty) <= Number(it.minQty);
+// counted across every spot it's in (2 ramen packs in reach and 13 up top is 15)
+export const isLow = it => it.minQty != null && it.minQty !== '' && groupQty(it) <= Number(it.minQty);
 
 // "Check every 30 days": counted from the last purchase or the last "still good", whichever is newest.
 export function reorderDue(it) {
@@ -276,8 +289,9 @@ export function reorderDue(it) {
   const from = [it.checkedOn, it.added, ...(it.batches || []).map(b => b.added)].filter(Boolean).sort().at(-1);
   return !!from && daysBetween(from, today()) >= every;
 }
-export const needsBuying = it => isLow(it) || !!it.buySoon || reorderDue(it);
-export const buyLabel = it => Number(it.qty) === 0 ? 'Out' : it.buySoon ? 'Buy soon' : isLow(it) ? 'Low' : reorderDue(it) ? 'Check it' : '';
+// only the first spot of a thing speaks for it, so 3 spots don't put it on the list 3 times
+export const needsBuying = it => isLead(it) && (isLow(it) || !!it.buySoon || reorderDue(it));
+export const buyLabel = it => !isLead(it) ? '' : groupQty(it) === 0 ? 'Out' : it.buySoon ? 'Buy soon' : isLow(it) ? 'Low' : reorderDue(it) ? 'Check it' : '';
 export function setBuySoon(id, on) { update(s => { const it = s.items.find(x => x.id === id); if (it) it.buySoon = !!on; }, 'item-buysoon'); }
 export function stillGood(id) { update(s => { const it = s.items.find(x => x.id === id); if (it) { it.checkedOn = today(); it.buySoon = false; } }, 'item-checked'); }
 
@@ -386,11 +400,23 @@ export function syncBatches(it) {
 const implicitBatch = it => ({ id: uid(), qty: Number(it.qty) || 0, expires: it.expires || null, added: it.added || today(), dateType: it.dateType || 'Estimated', store: it.store || '', price: it.price ?? null, by: it.boughtBy || null });
 
 // A new purchase of something you have: its own batch with its own date, store, price and buyer.
-export function restockItem(id, { qty, expires = null, dateType = 'Best by', store = '', price = null, size = '' }) {
+// `pull` puts the new ones in another spot of the same thing (a new case of ramen goes to Stock).
+export function restockItem(id, { qty, expires = null, dateType = 'Best by', store = '', price = null, size = '', pull = null }) {
   const nb = { id: uid(), qty: Number(qty) || 1, expires, added: today(), dateType, store: store || '', price: price ?? null, by: who() || null };
   update(s => {
-    const it = s.items.find(x => x.id === id);
+    let it = s.items.find(x => x.id === id);
     if (!it) return;
+    if (pull && pull !== pullOf(it)) {
+      it.group ||= it.id;
+      const spot = s.items.find(x => x.group === it.group && x.id !== it.id && pullOf(x) === pull);
+      if (spot) it = spot;
+      else {
+        const fresh = structuredClone(it);
+        Object.assign(fresh, { id: uid(), pull, qty: 0, boxId: null });
+        delete fresh.batches;
+        s.items.push(fresh); it = fresh;
+      }
+    }
     const batches = it.batches?.length ? it.batches : (Number(it.qty) > 0 ? [implicitBatch(it)] : []);
     // then the item shows its latest purchase
     if (store) it.store = store;
@@ -426,6 +452,84 @@ export function removeBatch(itemId, batchId) {
     syncBatches(it);
   }, 'item-batch');
 }
+
+// ---------- pull now / pull later / stock ----------
+// One thing can sit in a few spots: the one you grab from (Pull now), the next one (Pull later) and the rest
+// put away (Stock), like 2 ramen packs in reach and 13 up top. Each spot is its own item, linked by `group`.
+export const PULLS = [
+  { id: 'now', name: 'Pull now', short: 'Now', emoji: '🟢' },
+  { id: 'later', name: 'Pull later', short: 'Later', emoji: '🟡' },
+  { id: 'stock', name: 'Stock', short: 'Stock', emoji: '🟣' },
+];
+export const pullOf = it => PULLS.some(p => p.id === it.pull) ? it.pull : 'now';
+export const pullInfo = it => PULLS.find(p => p.id === pullOf(it));
+const PULL_ORDER = { now: 0, later: 1, stock: 2 };
+// every spot of the same thing, the one you grab from first
+export function groupOf(it) {
+  if (!it.group) return [it];
+  const all = state.items.filter(x => x.group === it.group);
+  if (!all.some(x => x.id === it.id)) all.push(it);
+  return all.sort((a, b) => PULL_ORDER[pullOf(a)] - PULL_ORDER[pullOf(b)] || (a.expires || '9999').localeCompare(b.expires || '9999'));
+}
+export const groupQty = it => r2(groupOf(it).reduce((a, x) => a + (Number(x.qty) || 0), 0));
+export const isLead = it => groupOf(it)[0].id === it.id;
+
+// Why something belongs in reach even if it isn't marked Pull now: open, going bad, or used a lot lately.
+export function pullNowWhy(it) {
+  if (it.opened) return 'Opened';
+  if (['expired', 'today', 'soon'].includes(itemStatus(it).key)) return 'Going bad soon';
+  const since = Date.now() - 30 * 864e5, n = (it.name || '').toLowerCase();
+  const uses = (state.history || []).filter(h => h.type === 'used' && h.ts > since && (it.foodId ? h.foodId === it.foodId : (h.name || '').toLowerCase() === n)).length;
+  return uses >= 4 ? 'Used often' : '';
+}
+export const isPullNow = it => pullOf(it) === 'now' || !!pullNowWhy(it);
+
+// n out of an item as batch pieces: the soonest dates ('oldest', to bring forward) or the latest ('newest', to put away)
+function takePieces(it, n, which) {
+  if (!it.batches?.length) {
+    const take = Math.min(n, Number(it.qty) || 0);
+    it.qty = r2((Number(it.qty) || 0) - take);
+    return take > 0 ? [{ ...implicitBatch(it), qty: take }] : [];
+  }
+  const out = [], order = which === 'oldest' ? it.batches : [...it.batches].reverse();
+  let left = n;
+  for (const b of order) { if (left <= 0) break; const take = Math.min(Number(b.qty), left); if (take <= 0) continue; b.qty = r2(Number(b.qty) - take); left = r2(left - take); out.push({ ...b, id: uid(), qty: take }); }
+  syncBatches(it);
+  return out;
+}
+function addPieces(it, pieces) {
+  const had = it.batches?.length ? it.batches : (Number(it.qty) > 0 ? [implicitBatch(it)] : []);
+  it.batches = [...had, ...pieces.map(p => ({ ...p, id: uid() }))];
+  syncBatches(it);
+}
+
+// Move n of a thing to another spot (Pull later, Stock, or forward to Pull now). An existing spot of that kind
+// takes them; otherwise a new spot is made on the shelf given. A spot left empty is gone, except the one you
+// grab from, which stays at 0 so it's clear it needs refilling.
+export function moveToPull(id, { qty, pull, sectionId }) {
+  let target = null;
+  update(s => {
+    const it = s.items.find(x => x.id === id); if (!it) return;
+    const n = Math.min(Number(qty) || 0, Number(it.qty) || 0); if (n <= 0) return;
+    it.group ||= it.id;
+    const pieces = takePieces(it, n, PULL_ORDER[pull] < PULL_ORDER[pullOf(it)] ? 'oldest' : 'newest');
+    const spots = s.items.filter(x => x.group === it.group && x.id !== it.id && pullOf(x) === pull);
+    target = spots.find(x => !sectionId || x.sectionId === sectionId) || (sectionId ? null : spots[0]);
+    if (!target) {
+      target = structuredClone(it);
+      Object.assign(target, { id: uid(), pull, sectionId: sectionId || it.sectionId, qty: 0, boxId: null, buySoon: false });
+      delete target.batches;
+      s.items.push(target);
+    }
+    addPieces(target, pieces);
+    if (Number(it.qty) === 0 && pullOf(it) !== 'now') s.items = s.items.filter(x => x.id !== it.id);
+    s.history.push({ ts: Date.now(), by: who(), type: 'moved', name: it.name, foodId: it.foodId, qty: n, to: pull });
+  }, 'item-pull');
+  return target?.id || null;
+}
+export function setPull(id, pull) { update(s => { const it = s.items.find(x => x.id === id); if (it) it.pull = pull; }, 'item-pull'); }
+// the next spot to grab from when this one runs out
+export const refillFrom = it => groupOf(it).find(x => x.id !== it.id && Number(x.qty) > 0 && PULL_ORDER[pullOf(x)] >= PULL_ORDER[pullOf(it)]) || null;
 
 export function adjustQty(id, delta) {
   update(s => {
