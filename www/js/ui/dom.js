@@ -157,4 +157,10 @@ export function segmented(el, onChange) {
   requestAnimationFrame(place);
 }
 
-export const imgOrEmoji = (it, cls = 'em') => it.image ? `<img class="${cls}" src="${attr(it.image)}" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'${cls}',textContent:'${it.emoji || '📦'}'}))">` : `<span class="${cls}">${it.emoji || '📦'}</span>`;
+// a picture: a web/data URL, or "photo:<id>" from the household's photo store (filled in by services/photos.js)
+const PH = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==';
+export const imgTag = (src, extra = '', fallback = '') => {
+  if (String(src).startsWith('photo:')) { const id = src.slice(6), have = globalThis.__ssPhotos?.get(id); return `<img ${extra} src="${attr(have || PH)}" data-photo="${attr(id)}" ${have ? 'data-filled="1"' : ''} data-fallback="${attr(fallback)}" alt="">`; }
+  return `<img ${extra} src="${attr(src)}" alt="">`;
+};
+export const imgOrEmoji = (it, cls = 'em') => String(it.image || '').startsWith('photo:') ? imgTag(it.image, `class="${cls}" loading="lazy"`, it.emoji || '📦') : it.image ? `<img class="${cls}" src="${attr(it.image)}" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'${cls}',textContent:'${it.emoji || '📦'}'}))">` : `<span class="${cls}">${it.emoji || '📦'}</span>`;

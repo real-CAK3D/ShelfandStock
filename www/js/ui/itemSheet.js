@@ -1,12 +1,12 @@
 // Item detail, editor, and the add-item flow (catalog search, barcode scan, label lookup).
 
 import { openPrices } from '../services/openprices.js';
-import { state, who, makeItem, addItem, saveItem, removeItem, adjustQty, addToList, sectionById, itemStatus, buyLabel, reorderDue, setBuySoon, stillGood, subsFor, fmtDate, fmtQty, catOf, allRecipes, recipeMatch, today, addDays, shelfLifeDays, storageKind, restockItem, setBatchDate, removeBatch, DATE_TYPES, span, priceInfo, money, parseQty, kindFrom, storeName, PULLS, pullOf, pullInfo, groupOf, groupQty, moveToPull, setPull, refillFrom, pullNowWhy, NUTRIENTS } from '../store.js';
+import { state, who, makeItem, addItem, saveItem, removeItem, adjustQty, addToList, sectionById, itemStatus, buyLabel, reorderDue, setBuySoon, stillGood, subsFor, fmtDate, fmtQty, catOf, allRecipes, recipeMatch, today, addDays, shelfLifeDays, storageKind, restockItem, setBatchDate, removeBatch, DATE_TYPES, span, priceInfo, money, parseQty, kindFrom, storeName, PULLS, pullOf, pullInfo, groupOf, groupQty, moveToPull, setPull, refillFrom, putAwayLeft, pullNowWhy, NUTRIENTS } from '../store.js';
 import { flattenPhoto } from './flatten.js';
 import { savePhoto, shrink, fillPhotos } from '../services/photos.js';
 import { parseNutrition, parseIngredients } from '../services/labels.js';
 import { FOOD_BY_ID, CATEGORIES, UNITS, searchFoods, matchFood, FOODS, GEAR_CATS, SUPPLY_CATS } from '../data/foods.js';
-import { openSheet, closeSheet, esc, attr, icon, toast, haptic, confirmBox, segmented, $, $$, imgOrEmoji, confetti } from './dom.js';
+import { openSheet, closeSheet, esc, attr, icon, toast, haptic, confirmBox, segmented, $, $$, imgOrEmoji, imgTag, confetti } from './dom.js';
 import { nutritionLabel, productBadges } from './label.js';
 import { lookupBarcode, searchProducts } from '../services/off.js';
 import { storeSearchUrl, storeEmoji } from '../services/stores.js';
@@ -124,7 +124,7 @@ export function showItem(id) {
       b.querySelectorAll('[data-pullhere]').forEach(btn => btn.onclick = () => {
         const from = state.items.find(x => x.id === btn.dataset.pullhere); if (!from) return;
         moveToPull(from.id, { qty: Math.min(Number(from.qty), stepFor(it.unit)), pull: pullOf(it), sectionId: it.sectionId });
-        haptic(); close(); showItem(it.id);
+        haptic(); close(); showItem(it.id); afterPull(it.id);
       });
       b.querySelectorAll('[data-openspot]').forEach(btn => btn.onclick = () => { close(); showItem(btn.dataset.openspot); });
       b.querySelector('[data-a=putaway]')?.addEventListener('click', () => { close(); stashSheet(it.id); });
@@ -190,10 +190,18 @@ function pullHTML(it) {
 
 // this spot just ran out: bring the next one forward if there's more put away, else offer the list
 // `again` redraws the item if it's still open, so its count and spots are current.
+// after bringing one forward: if that was the last one put away, it goes on the list by itself
+export function afterPull(itemId) {
+  const it = state.items.find(x => x.id === itemId); if (!it || putAwayLeft(it) > 0) return false;
+  const added = addToList({ ...listInfo(it), cat: it.cat, emoji: it.emoji, reason: 'Last one from stock' });
+  if (added) setTimeout(() => toast(`That was the last ${it.name} in stock. It's on the list.`, { icon: '🛒' }), 900);
+  return added;
+}
+
 function outHere(it, again) {
   if (!it) return;
   const from = refillFrom(it);
-  if (from) toast(`None left here. Pull ${fmtQty(Math.min(Number(from.qty), stepFor(it.unit)))} from ${pullInfo(from).name} (${crumb(from)})?`, { icon: pullInfo(from).emoji, action: 'Pull', onAction: () => { moveToPull(from.id, { qty: Math.min(Number(from.qty), stepFor(it.unit)), pull: pullOf(it), sectionId: it.sectionId }); again?.(); toast(`Pulled to ${crumb(it)}`, { icon: '🟢' }); } });
+  if (from) toast(`None left here. Pull ${fmtQty(Math.min(Number(from.qty), stepFor(it.unit)))} from ${pullInfo(from).name} (${crumb(from)})?`, { icon: pullInfo(from).emoji, action: 'Pull', onAction: () => { moveToPull(from.id, { qty: Math.min(Number(from.qty), stepFor(it.unit)), pull: pullOf(it), sectionId: it.sectionId }); again?.(); toast(`Pulled to ${crumb(it)}`, { icon: '🟢' }); afterPull(it.id); } });
   else toast(`${it.name} is out — add to your list?`, { action: 'Add', onAction: () => addToList({ ...listInfo(it), reason: 'Ran out' }) });
 }
 
@@ -313,7 +321,7 @@ function typicalDays(it) {
   return food ? shelfLifeDays(food, storageKind(it)) : 0;
 }
 
-function datePickerHTML(it, current, currentType) {
+export function datePickerHTML(it, current, currentType) {
   const typ = typicalDays(it);
   const quick = [['+3 days', 3], ['+1 wk', 7], ['+2 wks', 14], ['+1 mo', 30], ['+3 mo', 91], ['+6 mo', 182], ['+1 yr', 365], ['+2 yrs', 730]];
   const types = DATE_TYPES.filter(t => t !== 'Estimated');
@@ -329,7 +337,7 @@ function datePickerHTML(it, current, currentType) {
     <div data-ocrres></div>`;
 }
 
-function wireDatePicker(b) {
+export function wireDatePicker(b) {
   let type = $('[data-dtype] .on', b)?.dataset.v || 'Best by';
   segmented($('[data-dtype]', b), v => { type = v; haptic(); });
   const input = $('[data-date]', b);
@@ -432,7 +440,7 @@ export function labelWalk(itemIds, { title = 'Label this shelf', onDone } = {}) 
   render();
 }
 
-const stepFor = unit => ['lb', 'gal', 'dozen', 'loaf', 'bag', 'box', 'jar', 'bottle', 'carton'].includes(unit) ? 0.5 : 1;
+export const stepFor = unit => ['lb', 'gal', 'dozen', 'loaf', 'bag', 'box', 'jar', 'bottle', 'carton'].includes(unit) ? 0.5 : 1;
 
 function tipFor(it) {
   const food = FOOD_BY_ID[it.foodId];
@@ -477,7 +485,7 @@ export function editItem(it, { isNew = false } = {}) {
           <label class="field" style="width:76px"><span>Icon</span><input class="input" name="emoji" value="${attr(it.emoji)}" style="text-align:center;font-size:24px" maxlength="4"></label>
           <label class="field grow"><span>Name</span><input class="input" name="name" value="${attr(it.name)}" required></label>
         </div>
-        <div class="row" style="gap:8px;margin:-4px 0 12px"><span class="photo-prev">${it.image ? `<img src="${attr(it.image)}" alt="">` : ''}</span><label class="btn btn-ghost btn-sm">📸 <span data-photolbl>${it.image ? 'Change photo' : 'Add photo'}</span><input type="file" accept="image/*" capture="environment" data-photo hidden></label>${it.image ? '<button type="button" class="btn btn-ghost btn-sm" data-nophoto>Remove</button>' : ''}</div>
+        <div class="row" style="gap:8px;margin:-4px 0 12px"><span class="photo-prev">${it.image ? imgTag(it.image) : ''}</span><label class="btn btn-ghost btn-sm">📸 <span data-photolbl>${it.image ? 'Change photo' : 'Add photo'}</span><input type="file" accept="image/*" capture="environment" data-photo hidden></label>${it.image ? '<button type="button" class="btn btn-ghost btn-sm" data-nophoto>Remove</button>' : ''}</div>
         ${it.off ? `<div class="where-banner" style="background:var(--sage-2);color:var(--sage)">🏷️ <span>Label found: <b>${esc(it.brand || '')} ${esc(it.off.name)}</b>${it.off.quantity ? ' · ' + esc(it.off.quantity) : ''}</span></div>` : ''}
         <div class="row" style="gap:10px">
           <label class="field"><span>Quantity</span><div class="stepper"><button type="button" data-d="-1">−</button><input name="qty" inputmode="decimal" value="${attr(it.qty)}"><button type="button" data-d="1">+</button></div></label>

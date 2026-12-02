@@ -3,7 +3,7 @@
 // sees it. A photo taken offline waits on this phone and goes up the next time there's a connection.
 
 import { syncInfo, onSyncChange } from './sync.js';
-import { uid } from '../store.js';
+import { uid, state, update, subscribe } from '../store.js';
 
 const URL = 'https://rmshsswlodfvdffnlqdy.supabase.co/rest/v1/rpc/';
 const KEY = 'sb_publishable__aWybeZVozOcTHsjHq9jGg_HrQXqSpU';
@@ -67,24 +67,59 @@ export async function sendWaiting() {
   for (const id of keys || []) await upload(id);
 }
 
-// A photo's data URL: from this phone, else from the household (then kept here)
-const asked = new Map();
+// A photo's data URL: from this phone, else from the household (then kept here). Asks for many at once,
+// so a shelf of 20 pictures is one trip to the household, not 20.
+const mem = globalThis.__ssPhotos ||= new Map();
+let want = new Map(), timer = null;
+function fetchBatch() {
+  timer = null; const batch = want; want = new Map();
+  const code = syncInfo().code;
+  const done = (id, data) => { batch.get(id)?.forEach(r => r(data)); };
+  if (!code) { for (const id of batch.keys()) done(id, null); return; }
+  const ids = [...batch.keys()];
+  for (let i = 0; i < ids.length; i += 40) {
+    const part = ids.slice(i, i + 40);
+    rpc('shelfstock_photo_get', { p_code: code, p_ids: part }).then(rows => {
+      const got = new Map((rows || []).map(r => [r.id, r.data]));
+      for (const id of part) { const d = got.get(id) || null; if (d) { mem.set(id, d); keep(id, { data: d, sent: true }); } done(id, d); }
+    }).catch(() => part.forEach(id => done(id, null)));
+  }
+}
 export async function photoURL(id) {
   if (!id) return null;
+  if (mem.has(id)) return mem.get(id);
   const rec = await local(id);
-  if (rec) return rec.data;
-  const code = syncInfo().code; if (!code) return null;
-  if (!asked.has(id)) asked.set(id, rpc('shelfstock_photo_get', { p_code: code, p_ids: [id] }).then(rows => rows?.[0]?.data || null).catch(() => null));
-  const data = await asked.get(id);
-  asked.delete(id);
-  if (data) await keep(id, { data, sent: true });
-  return data;
+  if (rec) { mem.set(id, rec.data); return rec.data; }
+  return new Promise(res => { if (!want.has(id)) want.set(id, []); want.get(id).push(res); timer ||= setTimeout(fetchBatch, 30); });
 }
 
 // Fill every <img data-photo="id"> under root once its photo is at hand
 export function fillPhotos(root) {
-  root.querySelectorAll('img[data-photo]').forEach(async img => { const u = await photoURL(img.dataset.photo); if (u) { img.src = u; img.closest('.ph-wrap')?.classList.add('has'); } });
+  root.querySelectorAll('img[data-photo]').forEach(async img => { if (img.dataset.filled) return; img.dataset.filled = '1'; const u = await photoURL(img.dataset.photo); if (u) { img.src = u; img.closest('.ph-wrap')?.classList.add('has'); } else if (img.dataset.fallback != null) img.replaceWith(Object.assign(document.createElement('span'), { className: img.className, textContent: img.dataset.fallback || '📦' })); });
 }
+// any picture drawn anywhere gets filled in, without each screen having to ask
+if (typeof MutationObserver !== 'undefined' && typeof document !== 'undefined') {
+  new MutationObserver(list => { for (const m of list) m.addedNodes.forEach(n => { if (n.nodeType !== 1) return; if (n.matches?.('img[data-photo]')) fillPhotos(n.parentNode || n); else if (n.querySelector?.('img[data-photo]')) fillPhotos(n); }); })
+    .observe(document.documentElement, { childList: true, subtree: true });
+}
+
+// Item pictures live in the photo store, not in the saved house: the house syncs as one piece with a size
+// cap, and a few hundred inline pictures filled it. Any item that gets a picture (a new photo, a label front)
+// has it moved out here, leaving "photo:<id>" in its place.
+let moving = false;
+async function moveItemPictures() {
+  if (moving) return; moving = true;
+  try {
+    const todo = (state.items || []).filter(i => typeof i.image === 'string' && i.image.startsWith('data:'));
+    if (!todo.length) return;
+    const ids = new Map();
+    for (const it of todo) { const id = await savePhoto(it.image); mem.set(id, it.image); ids.set(it.id, { id, was: it.image }); }
+    update(s => { for (const it of s.items) { const m = ids.get(it.id); if (m && it.image === m.was) it.image = 'photo:' + m.id; } }, 'item-photos');
+  } finally { moving = false; }
+}
+let mt = null;
+subscribe(() => { clearTimeout(mt); mt = setTimeout(moveItemPictures, 1500); });
+setTimeout(moveItemPictures, 3000);
 
 addEventListener('online', sendWaiting);
 onSyncChange(() => sendWaiting());

@@ -9,7 +9,7 @@ import { iso } from './data/holidays.js';
 const KEY = 'shelfstock.state';
 const OLD_KEY = 'larder.state'; // before the rename to Shelf & Stock
 const VERSION = 15;
-export const APP_VERSION = '1.13.0'; // shown in Settings; android/app/build.gradle's versionName matches it
+export const APP_VERSION = '1.14.0'; // shown in Settings; android/app/build.gradle's versionName matches it
 
 // Who is signed in on this phone (see services/people.js); read directly to avoid an import cycle.
 export const who = () => { try { return localStorage.getItem('shelfstock.session'); } catch { return null; } };
@@ -124,7 +124,7 @@ const MIGRATIONS = {
 // dropped. Photos must be image data or https links, colors must be colors. Run on every save, load,
 // restored backup and synced kitchen, so nothing typed on any phone can inject code into another.
 export const cleanEmoji = (e, fallback = '📦') => String(e ?? '').replace(/[<>&"'`\\]/g, '').trim().slice(0, 16) || fallback;
-const cleanImg = u => typeof u === 'string' && /^(data:image\/[a-z+.-]+;base64,[a-z0-9+/=]+|https:\/\/[^"'<>\s`]+)$/i.test(u) ? u : '';
+const cleanImg = u => typeof u === 'string' && /^(photo:[a-z0-9_-]{4,64}|data:image\/[a-z+.-]+;base64,[a-z0-9+/=]+|https:\/\/[^"'<>\s`]+)$/i.test(u) ? u : '';
 const cleanColor = c => typeof c === 'string' && /^(#[0-9a-f]{3,8}|[a-z]{3,20})$/i.test(c) ? c : '#a0703e';
 // an item's own label: photos of the nutrition facts and ingredients (ids into the photo store) and what they say
 const isPhotoId = p => typeof p === 'string' && /^[a-z0-9_-]{4,64}$/i.test(p);
@@ -530,6 +530,9 @@ export function moveToPull(id, { qty, pull, sectionId }) {
 export function setPull(id, pull) { update(s => { const it = s.items.find(x => x.id === id); if (it) it.pull = pull; }, 'item-pull'); }
 // the next spot to grab from when this one runs out
 export const refillFrom = it => groupOf(it).find(x => x.id !== it.id && Number(x.qty) > 0 && PULL_ORDER[pullOf(x)] >= PULL_ORDER[pullOf(it)]) || null;
+
+// how much is still put away (Pull later + Stock) behind this thing
+export const putAwayLeft = it => r2(groupOf(it).filter(x => pullOf(x) !== 'now').reduce((a, x) => a + (Number(x.qty) || 0), 0));
 
 export function adjustQty(id, delta) {
   update(s => {

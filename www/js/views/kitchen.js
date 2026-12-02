@@ -5,6 +5,7 @@ import { FOOD_BY_ID } from '../data/foods.js';
 import { HOUSE_ROOMS } from '../data/layout.js';
 import { esc, attr, icon, $, $$, countUp, imgOrEmoji, haptic } from '../ui/dom.js';
 import { showItem, labelWalk } from '../ui/itemSheet.js';
+import { sweatShop, sweatCount, restockRun, restockNeeds } from '../ui/sweatshop.js';
 import { fillPhotos } from '../services/photos.js';
 import { boxSheet, boxesOn, boxTileHTML, visibleItem, newBox, act, packSheet, waitingForMe, myAnswers, approvalsSheet } from '../ui/boxes.js';
 import { actions } from '../router.js';
@@ -297,6 +298,8 @@ const here = HOUSE_ROOMS.find(h => h.id === place);
     </div>
     <button class="btn btn-wood wood-mid btn-block" style="margin:12px 12px 0;width:calc(100% - 24px)" data-addreceipt>🧾 Add a receipt</button>
 
+    ${(() => { const r = restockNeeds().length; return r ? `<button class="where-banner" style="margin:12px 12px 0;width:calc(100% - 24px);text-align:left;background:var(--sage-2);color:var(--sage)" data-restockrun>📦 <span class="grow"><b>Restock run: ${r} thing${r > 1 ? 's' : ''} to bring up.</b> Out where you grab them, but there's more in stock.</span>${icon('next')}</button>` : ''; })()}
+    ${(() => { const n = sweatCount(); return n ? `<button class="where-banner" style="margin:12px 12px 0;width:calc(100% - 24px);text-align:left" data-sweatshop>🧵 <span class="grow"><b>Sweat Shop: ${n} thing${n > 1 ? 's' : ''} to check.</b> Missing dates, pictures or labels, things past their date, and anything flagged. One at a time.</span>${icon('next')}</button>` : ''; })()}
     ${undated.length ? `<button class="where-banner" style="margin:12px 12px 0;width:calc(100% - 24px);text-align:left" data-labelall>🏷️ <span class="grow"><b>${undated.length} items have estimated dates.</b> Walk through and read the real dates off the packages.</span>${icon('next')}</button>` : ''}
 
     ${expiring.length ? `<div class="section-title"><h2>Use it or lose it</h2><button class="link" data-filter="expiring">See all</button></div>
@@ -343,6 +346,8 @@ const here = HOUSE_ROOMS.find(h => h.id === place);
     const f = e.target.closest('[data-filter]'); if (f) return actions.go('stock', { status: f.dataset.filter });
     const g = e.target.closest('[data-go]'); if (g) return actions.go(g.dataset.go);
     const ev = e.target.closest('[data-ev]'); if (ev) return actions.openEvent(ev.dataset.ev);
+    if (e.target.closest('[data-sweatshop]')) return sweatShop();
+    if (e.target.closest('[data-restockrun]')) return restockRun();
     if (e.target.closest('[data-labelall]')) return labelWalk(undated.map(i => i.id), { title: 'Label your kitchen', onDone: () => actions.go('kitchen') });
     if (e.target.closest('[data-addreceipt]')) return void import('../ui/receipt.js').then(m => m.receiptFlow());
     const sg = e.target.closest('[data-sugg]');
