@@ -6,6 +6,10 @@ import { openSheet, esc, attr, toast, haptic, $, confirmBox } from './dom.js';
 import { showItem } from './itemSheet.js';
 
 const inSec = id => state.items.filter(i => i.sectionId === id && Number(i.qty) > 0);
+// his MyPetID account (signed in there) holds the full records; these open its pages
+const MPI = 'https://mypetid.vercel.app';
+const MPI_PAGES = [['🐶 Profile', '/dashboard/pet/'], ['💊 Medical & medicines', '/dashboard/pet/medical/'], ['🩺 Vet appointments', '/dashboard/pet/appointments/'], ['🍽️ Feeding & schedule', '/dashboard/diet/'], ['🦮 Walks', '/dashboard/walks/']];
+const okLink = u => /^https:\/\/[^\s"'<>`]+$/i.test(u || '');
 const newId = () => 'med' + Math.random().toString(36).slice(2, 9);
 
 export function petSheet(petId = 'clyde') {
@@ -21,6 +25,11 @@ export function petSheet(petId = 'clyde') {
     const counts = [['🦴 Treats', inSec('cl-treats')], ['🧴 Grooming', inSec('cl-care')], ['🥫 Wet food', wet]];
     host.innerHTML = `
       ${alerts.length ? `<div class="where-banner" style="margin-bottom:12px">🐾 <span class="grow">${alerts.map(a => `<b>${esc(a.text)}</b>`).join('<br>')}</span></div>` : ''}
+
+      <div class="group-h">MyPetID<span class="line"></span></div>
+      <p class="small muted" style="margin:0 0 6px">${esc(pet.name)}'s full records live in MyPetID (sign in there once on this phone).</p>
+      <div class="row wrap" style="gap:6px;margin-bottom:6px">${MPI_PAGES.map(([l, path]) => `<a class="chip" href="${attr(MPI + path)}" target="_blank" rel="noopener">${l} ↗</a>`).join('')}${okLink(pet.mypetid) ? `<a class="chip" href="${attr(pet.mypetid)}" target="_blank" rel="noopener">🏷️ His tag profile ↗</a>` : ''}</div>
+      <label class="field"><span>His MyPetID profile link (optional, from MyPetID → Public)</span><input class="input" type="url" data-mpi value="${attr(pet.mypetid || '')}" placeholder="${attr(MPI)}/pet/?tag=…"></label>
 
       <div class="group-h">Food<span class="line"></span></div>
       <div class="kv">
@@ -52,6 +61,7 @@ export function petSheet(petId = 'clyde') {
       p.bagLbs ||= {}; host.querySelectorAll('[data-lbs]').forEach(i => { const n = Number(i.value); if (n > 0) p.bagLbs[i.dataset.lbs] = n; else delete p.bagLbs[i.dataset.lbs]; });
       p.vet = { ...(p.vet || {}) }; host.querySelectorAll('[data-vet]').forEach(i => p.vet[i.dataset.vet] = i.value.trim().slice(0, 80));
       p.notes = $('[data-notes]', host).value.trim().slice(0, 500);
+      const link = $('[data-mpi]', host).value.trim(); p.mypetid = okLink(link) ? link.slice(0, 300) : '';
       return p;
     };
     host.querySelectorAll('[data-cd]').forEach(b => b.onclick = () => { const i = $('[data-cups]', host); i.value = Math.max(0, Math.round(((Number(i.value) || 0) + Number(b.dataset.cd)) * 100) / 100); haptic(); });

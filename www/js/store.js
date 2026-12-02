@@ -9,7 +9,7 @@ import { iso } from './data/holidays.js';
 const KEY = 'shelfstock.state';
 const OLD_KEY = 'larder.state'; // before the rename to Shelf & Stock
 const VERSION = 17;
-export const APP_VERSION = '1.16.0'; // shown in Settings; android/app/build.gradle's versionName matches it
+export const APP_VERSION = '1.16.1'; // shown in Settings; android/app/build.gradle's versionName matches it
 
 // Who is signed in on this phone (see services/people.js); read directly to avoid an import cycle.
 export const who = () => { try { return localStorage.getItem('shelfstock.session'); } catch { return null; } };
@@ -157,7 +157,7 @@ export function sanitize(s) {
   const photoId = p => typeof p === 'string' && /^[a-z0-9_-]{4,64}$/i.test(p) ? p : null;
   // pets: plain text and numbers only
   for (const p of s.pets || []) {
-    p.name = String(p.name ?? 'Pet').slice(0, 40); p.cupsPerDay = Number(p.cupsPerDay) > 0 ? Number(p.cupsPerDay) : null;
+    p.name = String(p.name ?? 'Pet').slice(0, 40); p.mypetid = /^https:\/\/[^\s"'<>`]+$/i.test(p.mypetid || '') ? String(p.mypetid).slice(0, 300) : ''; p.cupsPerDay = Number(p.cupsPerDay) > 0 ? Number(p.cupsPerDay) : null;
     p.meds = (Array.isArray(p.meds) ? p.meds : []).map(m => ({ id: String(m.id).slice(0, 20), name: String(m.name ?? '').slice(0, 60), everyDays: Math.max(1, Number(m.everyDays) || 30), last: /^\d{4}-\d\d-\d\d$/.test(m.last) ? m.last : '' }));
     p.bagLbs = Object.fromEntries(Object.entries(p.bagLbs || {}).filter(([, v]) => Number(v) > 0).map(([k, v]) => [k, Number(v)]));
   }
