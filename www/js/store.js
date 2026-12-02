@@ -9,7 +9,7 @@ import { iso } from './data/holidays.js';
 const KEY = 'shelfstock.state';
 const OLD_KEY = 'larder.state'; // before the rename to Shelf & Stock
 const VERSION = 15;
-export const APP_VERSION = '1.14.0'; // shown in Settings; android/app/build.gradle's versionName matches it
+export const APP_VERSION = '1.14.1'; // shown in Settings; android/app/build.gradle's versionName matches it
 
 // Who is signed in on this phone (see services/people.js); read directly to avoid an import cycle.
 export const who = () => { try { return localStorage.getItem('shelfstock.session'); } catch { return null; } };
@@ -553,10 +553,34 @@ export function adjustQty(id, delta) {
 }
 
 // Find stock for a recipe ingredient / catalog food / free-text name.
+// A recipe asks for the general thing ("Milk"); the kitchen holds a particular one ("Whole Milk").
+// SAME: any of them stands in for any other. COVERS: the recipe's food is covered by any of these (not the other way).
+const SAME = [
+  ['milk', 'whole-milk', 'skim-milk', 'lactose-free-milk'], ['parsley', 'parsley-flakes'], ['basil', 'basil-dried'],
+  ['pumpkin', 'pumpkin-puree'], ['butter', 'margarine'], ['vegetable-oil', 'canola-oil'], ['heavy-cream', 'whipping-cream'],
+  ['white-rice', 'jasmine-rice', 'basmati-rice'], ['tortillas', 'flour-tortillas'],
+];
+const COVERS = {
+  'egg-whites': ['eggs'], 'lemon-juice': ['lemons'], 'tortillas': ['corn-tortillas'],
+  'pasta': ['penne', 'rigatoni', 'spaghetti', 'linguine', 'fettuccine', 'rotini', 'ziti', 'elbow-macaroni', 'egg-noodles', 'orzo'],
+  'onions': ['yellow-onions', 'red-onions', 'white-onions'], 'potatoes': ['russet-potatoes', 'red-potatoes', 'yukon-gold-potatoes'],
+  'bell-peppers': ['red-bell-pepper', 'green-bell-pepper', 'yellow-bell-pepper'],
+  'shredded-cheese': ['cheddar-cheese', 'mozzarella', 'monterey-jack', 'colby-jack', 'pepper-jack', 'swiss-cheese'],
+};
+export function standIns(fid) {
+  const out = new Set([fid]);
+  for (const g of SAME) if (g.includes(fid)) g.forEach(x => out.add(x));
+  (COVERS[fid] || []).forEach(x => out.add(x));
+  return out;
+}
+// what's on hand for an ingredient: the exact food first, then its stand-ins, then racks/sets whose contents list it
 export function stockFor(name, foodId) {
   const fid = foodId || matchFood(name)?.id;
   const n = name.toLowerCase();
-  return state.items.filter(it => Number(it.qty) > 0 && (fid ? it.foodId === fid : it.name.toLowerCase().includes(n)));
+  if (!fid) return state.items.filter(it => Number(it.qty) > 0 && it.name.toLowerCase().includes(n));
+  const ok = standIns(fid);
+  const rank = it => it.foodId === fid ? 0 : ok.has(it.foodId) ? 1 : it.contents?.some(c => ok.has(c)) ? 2 : 9;
+  return state.items.filter(it => Number(it.qty) > 0 && rank(it) < 9).sort((a, b) => rank(a) - rank(b));
 }
 
 // ---------- recipes ----------
