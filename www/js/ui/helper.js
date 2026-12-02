@@ -55,85 +55,201 @@ export const FACES = {
 };
 const FACE_NAMES = { neutral: 'Just me', happy: 'Happy', joy: 'Joyful', laugh: 'Laughing', excited: 'Excited', love: 'In love', starstruck: 'Starstruck', wink: 'Wink', proud: 'Proud', cool: 'Cool', smug: 'Smug', surprised: 'Surprised', shocked: 'Shocked', curious: 'Curious', thinking: 'Thinking', confused: 'Confused', sleepy: 'Sleepy', asleep: 'Asleep', sad: 'Sad', crying: 'Crying', worried: 'Worried', nervous: 'Nervous', angry: 'Angry', grumpy: 'Grumpy', disgusted: 'Grossed out', sick: 'Queasy', hungry: 'Hungry', silly: 'Silly', determined: 'Determined', dizzy: 'Dizzy', embarrassed: 'Embarrassed', dead: 'Dramatic', shy: 'Shy', mischief: 'Up to something', sneeze: 'About to sneeze' };
 
-const fs = { name: 'neutral', blink: 1, lookX: 0, lookY: 0, dirty: true };
+// The face is a rig of numbers (lids, brows, pupils, jaw, lip curve…) that glide toward each expression's
+// targets every frame, so expressions morph into one another instead of swapping. On top of that: blinks
+// with a real lid curve, tiny eye flicks, lip-sync while he talks, and each expression's own living motion.
 const INK = '#3b2414', W = 512, H = 448;
+const fs = { name: 'neutral', lookX: 0, lookY: 0, dirty: true };
+// what each eye shape / mouth shape means in numbers
+const EYE = {
+  round: {}, wide: { wide: 1 }, happy: { happy: 1 }, closed: { closed: 1 }, squint: { squint: 1 }, half: { open: .55, droop: 1 },
+  heart: { heart: 1 }, star: { star: 1 }, spiral: { spiral: 1 }, x: { x: 1 }, shades: { shades: 1 },
+};
+const MOUTH = {
+  smile: { s: .7, w: .9 }, grin: { s: 1, o: .42, teeth: .85, w: 1.05 }, laugh: { s: 1, o: .9, teeth: .5, tongue: .55, w: 1.1 },
+  open: { s: .3, o: .72, r: .25, tongue: .45, w: .72 }, o: { o: .5, r: 1, w: .45 }, scream: { o: 1, r: .65, w: .7, tongue: .3 },
+  tiny: { s: .55, w: .38 }, flat: { s: 0, w: .7 }, frown: { s: -.9, w: .82 }, wail: { s: -.85, o: .72, w: .9, tongue: .3 },
+  wavy: { s: -.1, wave: 1, w: .8 }, teeth: { s: -.15, o: .42, teeth: 1, w: .95 }, smirk: { s: .55, k: .85, w: .75 },
+  tongue: { s: .8, o: .12, out: 1, w: .85 }, yuck: { s: -.45, k: -.5, wave: .45, yuck: 1, w: .8 }, drool: { s: .45, o: .32, drool: 1, w: .75 },
+};
+const EYE0 = { open: 1, wide: 0, happy: 0, closed: 0, squint: 0, droop: 0, heart: 0, star: 0, spiral: 0, x: 0 };
+const M0 = { s: 0, o: 0, r: 0, k: 0, w: .8, teeth: 0, tongue: 0, out: 0, wave: 0, yuck: 0, drool: 0 };
+function targets(name) {
+  const f = FACES[name] || FACES.neutral, eye = k => ({ ...EYE0, ...(EYE[k] || {}) });
+  const L = eye(f.L || f.eyes), R = eye(f.R || f.eyes), sh = (f.eyes === 'shades') ? 1 : 0;
+  const bl = f.brow || [0, 0], br = f.browR || bl;
+  return { L, R, shades: sh, pupil: f.pupil || 1, bTL: bl[0], bLL: bl[1], bTR: br[0], bLR: br[1], M: { ...M0, ...(MOUTH[f.mouth] || {}) },
+    blush: f.blush || 0, green: f.green || 0, sweat: f.sweat ? 1 : 0, vein: f.vein ? 1 : 0, lookX: f.look?.[0] ?? null, lookY: f.look?.[1] ?? null };
+}
+// the face as it is right now (eases toward targets)
+const cur = targets('neutral');
+let tgt = targets('neutral');
+let faceKick = 0, talkUntil = 0, talkSeed = 0, blinkT = 2.5, blinkPh = -1, dbl = false, sacc = [0, 0], saccT = .6, faceT = 0;
+function approach(o, t, k) { let moved = 0; for (const key in t) { if (typeof t[key] === 'object' && t[key]) { moved += approach(o[key], t[key], k); continue; } if (typeof t[key] !== 'number') continue; const d = t[key] - o[key]; if (Math.abs(d) > 1e-4) { o[key] += d * k; moved += Math.abs(d); } } return moved; }
 
-function drawFace() {
-  const f = FACES[fs.name] || FACES.neutral, c = faceCtx;
-  c.clearRect(0, 0, W, H);
-  c.lineCap = 'round'; c.lineJoin = 'round';
-  const look = f.look ? [f.look[0] * .6 + fs.lookX * .4, f.look[1] * .6 + fs.lookY * .4] : [fs.lookX, fs.lookY];
-  if (f.green) { const g = c.createRadialGradient(256, 240, 20, 256, 240, 230); g.addColorStop(0, `rgba(120,170,60,${.3 * f.green})`); g.addColorStop(1, 'rgba(120,170,60,0)'); c.fillStyle = g; c.fillRect(0, 0, W, H); }
-  if (f.blush) for (const x of [118, 394]) { const g = c.createRadialGradient(x, 278, 4, x, 278, 52); g.addColorStop(0, `rgba(236,100,100,${.55 * Math.min(1, f.blush)})`); g.addColorStop(1, 'rgba(236,100,100,0)'); c.fillStyle = g; c.fillRect(x - 60, 220, 120, 120); }
-  if (f.eyes === 'shades') shades(c); else {
-    eye(c, 168, 176, f.L || f.eyes, look, f.pupil || 1, -1);
-    eye(c, 344, 176, f.R || f.eyes, look, f.pupil || 1, 1);
-  }
-  brow(c, 168, 176, f.brow, -1); brow(c, 344, 176, f.browR || f.brow, 1);
-  mouth(c, 256, 318, f.mouth);
-  if (f.sweat) { c.fillStyle = '#8fd0ff'; c.strokeStyle = '#3d7fb0'; c.lineWidth = 4; c.beginPath(); c.moveTo(432, 92); c.quadraticCurveTo(462, 140, 444, 156); c.quadraticCurveTo(418, 160, 420, 132); c.closePath(); c.fill(); c.stroke(); }
-  if (f.vein) { c.strokeStyle = '#d0352b'; c.lineWidth = 9; c.beginPath(); for (const [a, b, d, e] of [[410, 60, 440, 78], [452, 60, 434, 84], [412, 104, 436, 86], [452, 102, 440, 84]]) { c.moveTo(a, b); c.quadraticCurveTo((a + d) / 2 + 6, (b + e) / 2, d, e); } c.stroke(); }
-  faceTex.needsUpdate = true; fs.dirty = false;
+export function setFace(name) {
+  if (!FACES[name] || fs.name === name) return;
+  fs.name = name; tgt = targets(name); fs.dirty = true;
+  faceKick = 1;                                  // a little bounce as the expression lands
+  if (Math.random() < .45 && blinkPh < 0) blinkPh = 0; // and often a blink with it
 }
-function eye(c, x, y, kind, [lx, ly], pupil, side) {
-  const open = fs.blink;
-  c.strokeStyle = INK; c.lineWidth = 9;
-  const line = (pts, w = 10) => { c.lineWidth = w; c.beginPath(); pts.forEach(([a, b], i) => i ? c.lineTo(x + a, y + b) : c.moveTo(x + a, y + b)); c.stroke(); };
-  if (open < .2 && !['heart', 'star', 'x', 'spiral', 'happy', 'closed'].includes(kind)) return line([[-36, 4], [0, 10], [36, 4]]);
-  switch (kind) {
-    case 'happy': c.lineWidth = 12; c.beginPath(); c.arc(x, y + 22, 36, Math.PI * 1.12, Math.PI * 1.88); c.stroke(); return;
-    case 'closed': c.lineWidth = 11; c.beginPath(); c.arc(x, y - 14, 36, Math.PI * .15, Math.PI * .85); c.stroke(); return;
-    case 'x': line([[-30, -30], [30, 30]], 12); line([[30, -30], [-30, 30]], 12); return;
-    case 'spiral': { c.lineWidth = 7; c.beginPath(); for (let a = 0; a < 14; a += .2) { const r = 3 + a * 3; c.lineTo(x + Math.cos(a * side) * r, y + Math.sin(a * side) * r); } c.stroke(); return; }
-    case 'heart': { c.fillStyle = '#e8404f'; c.beginPath(); c.moveTo(x, y + 34); c.bezierCurveTo(x - 64, y - 4, x - 30, y - 56, x, y - 22); c.bezierCurveTo(x + 30, y - 56, x + 64, y - 4, x, y + 34); c.fill(); c.lineWidth = 5; c.stroke(); return; }
-    case 'star': { c.fillStyle = '#ffd23f'; c.beginPath(); for (let i = 0; i < 10; i++) { const r = i % 2 ? 20 : 46, a = -Math.PI / 2 + i * Math.PI / 5; c.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); } c.closePath(); c.fill(); c.lineWidth = 5; c.stroke(); return; }
-    case 'squint': line([[-38, -4], [0, -12], [38, -4]], 12); c.fillStyle = INK; c.beginPath(); c.ellipse(x + lx * 8, y + 2, 13, 9, 0, 0, Math.PI * 2); c.fill(); return;
+// he talks while his bubble is up: the mouth moves for about as long as it takes to say the words
+export function talkFor(text) { talkUntil = performance.now() + Math.min(4200, 350 + String(text).length * 42); talkSeed = Math.random() * 10; }
+
+// one step of the face: blink, flick, talk, the expression's own motion, then draw if anything changed
+function faceStep(dt, t) {
+  faceT += dt;
+  const k = 1 - Math.exp(-dt * 13), kb = 1 - Math.exp(-dt * 9);
+  let moved = approach(cur.L, tgt.L, k) + approach(cur.R, tgt.R, k) + approach(cur.M, tgt.M, k);
+  for (const key of ['shades', 'pupil', 'blush', 'green', 'sweat', 'vein']) { const d = tgt[key] - cur[key]; if (Math.abs(d) > 1e-4) { cur[key] += d * k; moved += Math.abs(d); } }
+  for (const key of ['bTL', 'bLL', 'bTR', 'bLR']) { const d = tgt[key] - cur[key]; if (Math.abs(d) > 1e-4) { cur[key] += d * kb; moved += Math.abs(d) * .05; } }
+  // blinks: close fast, hold a beat, open a little slower; sometimes twice
+  blinkT -= dt;
+  if (blinkPh < 0 && blinkT < 0) { blinkPh = 0; dbl = Math.random() < .15; }
+  let lid = 1;
+  if (blinkPh >= 0) {
+    blinkPh += dt; const c = .075, h = .045, o = .14;
+    lid = blinkPh < c ? 1 - blinkPh / c : blinkPh < c + h ? 0 : blinkPh < c + h + o ? (blinkPh - c - h) / o : 1;
+    lid = lid * lid * (3 - 2 * lid);
+    if (blinkPh > c + h + o) { if (dbl) { dbl = false; blinkPh = 0; } else { blinkPh = -1; blinkT = 2.2 + Math.random() * 3.8; } }
+    moved += 1;
   }
-  const wide = kind === 'wide', half = kind === 'half';
-  const rx = wide ? 50 : 42, ry = (wide ? 60 : 50) * open * (half ? .55 : 1), cy = y + (half ? 12 : 0);
-  c.fillStyle = '#fffaf0'; c.beginPath(); c.ellipse(x, cy, rx, Math.max(2, ry), 0, 0, Math.PI * 2); c.fill();
-  c.save(); c.clip();
-  const pr = (wide ? 15 : 21) * pupil;
-  c.fillStyle = '#2a1a0e'; c.beginPath(); c.arc(x + lx * (rx - pr - 6), cy + ly * Math.max(0, ry - pr - 4), pr, 0, Math.PI * 2); c.fill();
-  c.fillStyle = '#fff'; c.beginPath(); c.arc(x + lx * (rx - pr - 6) - pr * .35, cy + ly * Math.max(0, ry - pr - 4) - pr * .4, pr * .32, 0, Math.PI * 2); c.fill();
-  if (half) { c.fillStyle = '#b9824a'; c.fillRect(x - rx, cy - ry - 4, rx * 2, ry * .9); }
+  // tiny eye flicks, so he never stares like a doll
+  saccT -= dt; if (saccT < 0) { sacc = [(Math.random() - .5) * .14, (Math.random() - .5) * .1]; saccT = .35 + Math.random() * 1.1; moved += .1; }
+  // the expression's own motion
+  const live = LIVE[fs.name]; const L = { ...cur.L }, R = { ...cur.R }, M = { ...cur.M };
+  let x = { blush: cur.blush, vein: cur.vein, sweatY: 0, glint: -1, spin: 0, beat: 1, drip: 0, tremble: 0, bAdd: 0 };
+  if (live) { live(faceT, L, R, M, x); moved += 1; }
+  // talking: the jaw opens and closes in syllables, the lips round and spread a little
+  if (performance.now() < talkUntil && fs.name !== 'asleep') {
+    const a = t * 13 + talkSeed, syl = Math.abs(Math.sin(a) * Math.sin(a * .37 + 1.3)) * .9 + .1;
+    M.o = Math.max(M.o, .1 + .38 * syl); M.r = Math.max(M.r, .25 * (Math.sin(a * .5) * .5 + .5)); M.w *= 1 - .12 * Math.sin(a * .7);
+    x.bAdd = Math.max(0, Math.sin(a * .29)) * 4; moved += 1;
+  }
+  if (faceKick > 0) { faceKick = Math.max(0, faceKick - dt * 3.2); moved += 1; }
+  if (face) { const s = Math.abs(face.scale.y) || 1, base = face.userData.sy ?? (face.userData.sy = s); face.scale.y = base * (1 - Math.sin(faceKick * Math.PI) * .07); }
+  if (moved > .002 || fs.dirty) draw(L, R, M, x, lid, t);
+}
+
+// living motion per expression (eyes/mouth/extras nudged each frame)
+const LIVE = {
+  laugh: (t, L, R, M) => { M.o *= .8 + .2 * Math.abs(Math.sin(t * 11)); L.happy = R.happy = 1; },
+  joy: (t, L, R, M) => { M.o *= .85 + .15 * Math.sin(t * 7); },
+  crying: (t, L, R, M, x) => { M.wave = .35 + .25 * Math.sin(t * 9); x.tremble = 1; },
+  sad: (t, L, R, M, x) => { M.wave = .12 + .1 * Math.sin(t * 5); },
+  angry: (t, L, R, M, x) => { x.vein = .75 + .25 * Math.sin(t * 9); x.bAdd = -Math.abs(Math.sin(t * 13)) * 2.5; },
+  grumpy: (t, L, R, M) => { M.k = .25 * Math.sin(t * 1.3); },
+  nervous: (t, L, R, M, x) => { M.o = .32 + .12 * Math.abs(Math.sin(t * 24)); x.sweatY = (t * 22) % 60; },
+  sick: (t, L, R, M, x) => { M.wave = .7 + .3 * Math.sin(t * 3); x.sweatY = (t * 12) % 60; },
+  sleepy: (t, L, R) => { const d = .42 + .16 * Math.sin(t * 1.4); L.open = R.open = d; },
+  asleep: (t, L, R, M) => { M.o = .25 + .15 * Math.sin(t * 1.6); M.r = 1; },
+  love: (t, L, R, M, x) => { x.beat = 1 + .14 * Math.max(0, Math.sin(t * 8)) * Math.max(0, Math.sin(t * 4)); },
+  starstruck: (t, L, R, M, x) => { x.spin = t * 1.6; x.beat = 1 + .06 * Math.sin(t * 10); },
+  dizzy: (t, L, R, M, x) => { x.spin = t * 4; M.wave = .7; },
+  silly: (t, L, R, M) => { M.out = .85 + .15 * Math.sin(t * 9); M.k = .25 * Math.sin(t * 6); },
+  dead: (t, L, R, M) => { M.out = 1; },
+  hungry: (t, L, R, M, x) => { x.drip = (t * .7) % 1; },
+  cool: (t, L, R, M, x) => { x.glint = (t * .45) % 1.6; },
+  embarrassed: (t, L, R, M, x) => { x.blush = 1 + .25 * Math.sin(t * 6); x.sweatY = (t * 15) % 60; },
+  shy: (t, L, R, M, x) => { x.blush = .9 + .2 * Math.sin(t * 3); },
+  thinking: (t, L, R, M) => { M.k = .4 * Math.sin(t * 1.7); },
+  curious: (t, L, R) => { L.wide = .6 + .4 * Math.max(0, Math.sin(t * 2)); },
+  excited: (t, L, R, M) => { M.o = .6 + .15 * Math.sin(t * 10); },
+  surprised: (t, L, R, M, x) => { x.beat = 1 + .05 * Math.sin(t * 14) * Math.exp(-t * 2); },
+  shocked: (t, L, R, M, x) => { x.tremble = .6; },
+  mischief: (t, L, R, M) => { M.k = .35 + .2 * Math.sin(t * 2.2); },
+  determined: (t, L, R, M, x) => { x.bAdd = -1.5 - Math.sin(t * 2) * 1.5; },
+};
+
+// ---------------------------------------------------------------- drawing
+function draw(L, R, M, x, lid, t) {
+  const c = faceCtx; c.clearRect(0, 0, W, H); c.lineCap = 'round'; c.lineJoin = 'round'; fs.dirty = false;
+  const lookX = (tgt.lookX ?? 0) * .6 + fs.lookX * (tgt.lookX == null ? 1 : .4) + sacc[0], lookY = (tgt.lookY ?? 0) * .6 + fs.lookY * (tgt.lookY == null ? 1 : .4) + sacc[1];
+  const tr = x.tremble ? (Math.random() - .5) * 3 * x.tremble : 0;
+  if (cur.green > .01) { const g = c.createRadialGradient(256, 240, 20, 256, 240, 230); g.addColorStop(0, `rgba(120,170,60,${.3 * cur.green})`); g.addColorStop(1, 'rgba(120,170,60,0)'); c.fillStyle = g; c.fillRect(0, 0, W, H); }
+  if (x.blush > .01) for (const bx of [118, 394]) { const g = c.createRadialGradient(bx, 278, 4, bx, 278, 54); g.addColorStop(0, `rgba(236,100,100,${.55 * Math.min(1.2, x.blush)})`); g.addColorStop(1, 'rgba(236,100,100,0)'); c.fillStyle = g; c.fillRect(bx - 62, 216, 124, 124); }
+  const sh = cur.shades;
+  c.save(); c.globalAlpha = 1 - sh;
+  drawEye(c, 168 + tr, 176, L, lid, lookX, lookY, -1, x, t);
+  drawEye(c, 344 + tr, 176, R, lid, lookX, lookY, 1, x, t);
   c.restore();
-  c.lineWidth = 8; c.beginPath(); c.ellipse(x, cy, rx, Math.max(2, ry), 0, 0, Math.PI * 2); c.stroke();
-  if (half) { c.lineWidth = 9; c.beginPath(); c.moveTo(x - rx, cy - ry * .1); c.lineTo(x + rx, cy - ry * .1); c.stroke(); }
+  if (sh > .01) drawShades(c, sh, x.glint);
+  drawBrow(c, 168, 176, cur.bTL, cur.bLL + x.bAdd, -1); drawBrow(c, 344, 176, cur.bTR, cur.bLR + x.bAdd, 1);
+  drawMouth(c, M, t, tr);
+  if (cur.sweat > .01) { const y = 92 + x.sweatY; c.globalAlpha = cur.sweat * (1 - x.sweatY / 70); c.fillStyle = '#8fd0ff'; c.strokeStyle = '#3d7fb0'; c.lineWidth = 4; c.beginPath(); c.moveTo(432, y); c.quadraticCurveTo(462, y + 48, 444, y + 64); c.quadraticCurveTo(418, y + 68, 420, y + 40); c.closePath(); c.fill(); c.stroke(); c.globalAlpha = 1; }
+  if (x.vein > .01) { c.globalAlpha = Math.min(1, x.vein); c.strokeStyle = '#d0352b'; c.lineWidth = 9; c.beginPath(); for (const [a, b, d, e] of [[410, 60, 440, 78], [452, 60, 434, 84], [412, 104, 436, 86], [452, 102, 440, 84]]) { c.moveTo(a, b); c.quadraticCurveTo((a + d) / 2 + 6, (b + e) / 2, d, e); } c.stroke(); c.globalAlpha = 1; }
+  faceTex.needsUpdate = true;
 }
-function brow(c, x, y, [tilt, lift], side) {
+function drawEye(c, x, y, e, lid, lx, ly, side, fx, t) {
+  c.strokeStyle = INK;
+  // special eyes fade in over the normal one
+  const special = Math.max(e.heart, e.star, e.spiral, e.x), arcs = Math.max(e.happy, e.closed), base = (1 - special) * (1 - arcs);
+  if (base > .01) {
+    const wide = e.wide, open = Math.max(0, e.open * lid), sq = e.squint;
+    const rx = 42 + wide * 8, ry = Math.max(1.5, (50 + wide * 10) * open * (1 - .5 * sq) * (1 - .3 * e.droop)), cy = y + e.droop * 10 + sq * 4;
+    c.save(); c.globalAlpha *= base;
+    c.fillStyle = '#fffaf0'; c.beginPath(); c.ellipse(x, cy, rx, ry, 0, 0, Math.PI * 2); c.fill();
+    c.save(); c.clip();
+    const pr = (wide ? 21 - 6 * wide : 21) * cur.pupil * (fx.beat || 1), px = x + lx * (rx - pr - 6), py = cy + ly * Math.max(0, ry - pr - 4);
+    c.fillStyle = '#2a1a0e'; c.beginPath(); c.arc(px, py, pr, 0, Math.PI * 2); c.fill();
+    c.fillStyle = 'rgba(255,255,255,.95)'; c.beginPath(); c.arc(px - pr * .35, py - pr * .4, pr * .32, 0, Math.PI * 2); c.fill();
+    c.beginPath(); c.arc(px + pr * .3, py + pr * .3, pr * .13, 0, Math.PI * 2); c.fill();
+    c.restore();
+    c.lineWidth = 8; c.beginPath(); c.ellipse(x, cy, rx, ry, 0, 0, Math.PI * 2); c.stroke();
+    if (e.droop > .05 || sq > .05) { c.lineWidth = 9; c.beginPath(); c.moveTo(x - rx, cy - ry * .15); c.quadraticCurveTo(x, cy - ry * (.15 + .25 * sq), x + rx, cy - ry * .15); c.stroke(); }
+    c.restore();
+  }
+  if (arcs > .01) {
+    c.save(); c.globalAlpha *= arcs * (1 - special); c.lineWidth = 12;
+    if (e.happy >= e.closed) { c.beginPath(); c.arc(x, y + 22, 36, Math.PI * 1.12, Math.PI * 1.88); c.stroke(); }
+    else { c.beginPath(); c.arc(x, y - 14, 36, Math.PI * .15, Math.PI * .85); c.stroke(); }
+    c.restore();
+  }
+  if (special > .01) {
+    c.save(); c.globalAlpha *= special; c.translate(x, y);
+    if (e.heart > .5) { const s = fx.beat || 1; c.scale(s, s); c.fillStyle = '#e8404f'; c.beginPath(); c.moveTo(0, 34); c.bezierCurveTo(-64, -4, -30, -56, 0, -22); c.bezierCurveTo(30, -56, 64, -4, 0, 34); c.fill(); c.lineWidth = 5; c.stroke(); c.fillStyle = 'rgba(255,255,255,.6)'; c.beginPath(); c.ellipse(-20, -14, 9, 5, -.6, 0, Math.PI * 2); c.fill(); }
+    else if (e.star > .5) { c.rotate(fx.spin * side); const s = fx.beat || 1; c.scale(s, s); c.fillStyle = '#ffd23f'; c.beginPath(); for (let i = 0; i < 10; i++) { const r = i % 2 ? 20 : 46, a = -Math.PI / 2 + i * Math.PI / 5; c.lineTo(Math.cos(a) * r, Math.sin(a) * r); } c.closePath(); c.fill(); c.lineWidth = 5; c.stroke(); }
+    else if (e.spiral > .5) { c.rotate(fx.spin * side); c.lineWidth = 7; c.beginPath(); for (let a = 0; a < 14; a += .2) { const r = 3 + a * 3; c.lineTo(Math.cos(a) * r, Math.sin(a) * r); } c.stroke(); }
+    else { c.lineWidth = 12; c.beginPath(); c.moveTo(-30, -30); c.lineTo(30, 30); c.moveTo(30, -30); c.lineTo(-30, 30); c.stroke(); }
+    c.restore();
+  }
+}
+function drawBrow(c, x, y, tilt, lift, side) {
   c.strokeStyle = INK; c.lineWidth = 12;
-  const yy = y - 74 - lift, inner = tilt * 60;
-  // outer end then inner end (the inner end sits toward the middle of the face)
-  const outerX = x + 38 * side, innerX = x - 38 * side;
+  const yy = y - 74 - lift, inner = tilt * 60, outerX = x + 38 * side, innerX = x - 38 * side;
   c.beginPath(); c.moveTo(outerX, yy - inner * .25); c.quadraticCurveTo(x, yy - 10 - inner * .1, innerX, yy + inner); c.stroke();
 }
-const MOUTHS = {
-  smile: c => { c.beginPath(); c.arc(256, 280, 60, Math.PI * .2, Math.PI * .8); c.stroke(); },
-  grin: c => { c.fillStyle = '#5a1f1a'; c.beginPath(); c.moveTo(186, 300); c.quadraticCurveTo(256, 400, 326, 300); c.closePath(); c.fill(); c.stroke(); c.fillStyle = '#fff'; c.fillRect(206, 302, 100, 16); },
-  laugh: c => { c.fillStyle = '#5a1f1a'; c.beginPath(); c.moveTo(176, 292); c.quadraticCurveTo(256, 430, 336, 292); c.closePath(); c.fill(); c.stroke(); c.fillStyle = '#e8737a'; c.beginPath(); c.ellipse(256, 360, 38, 18, 0, 0, Math.PI * 2); c.fill(); },
-  open: c => { c.fillStyle = '#5a1f1a'; c.beginPath(); c.ellipse(256, 322, 44, 40, 0, 0, Math.PI * 2); c.fill(); c.stroke(); c.fillStyle = '#e8737a'; c.beginPath(); c.ellipse(256, 344, 26, 12, 0, 0, Math.PI * 2); c.fill(); },
-  o: c => { c.fillStyle = '#5a1f1a'; c.beginPath(); c.ellipse(256, 322, 22, 26, 0, 0, Math.PI * 2); c.fill(); c.stroke(); },
-  scream: c => { c.fillStyle = '#5a1f1a'; c.beginPath(); c.ellipse(256, 332, 40, 60, 0, 0, Math.PI * 2); c.fill(); c.stroke(); },
-  tiny: c => { c.beginPath(); c.arc(256, 300, 18, Math.PI * .25, Math.PI * .75); c.stroke(); },
-  flat: c => { c.beginPath(); c.moveTo(212, 322); c.lineTo(300, 322); c.stroke(); },
-  frown: c => { c.beginPath(); c.arc(256, 372, 54, Math.PI * 1.22, Math.PI * 1.78); c.stroke(); },
-  wail: c => { c.fillStyle = '#5a1f1a'; c.beginPath(); c.moveTo(196, 350); c.quadraticCurveTo(256, 270, 316, 350); c.closePath(); c.fill(); c.stroke(); },
-  wavy: c => { c.beginPath(); c.moveTo(200, 324); for (let i = 1; i <= 8; i++) c.lineTo(200 + i * 14, 324 + (i % 2 ? -10 : 8)); c.stroke(); },
-  teeth: c => { c.fillStyle = '#fff'; c.beginPath(); c.roundRect(196, 300, 120, 44, 12); c.fill(); c.stroke(); c.lineWidth = 5; c.beginPath(); c.moveTo(196, 322); c.lineTo(316, 322); for (let i = 1; i < 5; i++) { c.moveTo(196 + i * 24, 300); c.lineTo(196 + i * 24, 344); } c.stroke(); },
-  smirk: c => { c.beginPath(); c.moveTo(210, 318); c.quadraticCurveTo(270, 336, 306, 296); c.stroke(); },
-  tongue: c => { c.beginPath(); c.arc(256, 284, 56, Math.PI * .2, Math.PI * .8); c.stroke(); c.fillStyle = '#e8737a'; c.beginPath(); c.roundRect(240, 326, 40, 44, 18); c.fill(); c.lineWidth = 6; c.stroke(); },
-  yuck: c => { c.beginPath(); c.moveTo(206, 330); c.quadraticCurveTo(232, 306, 256, 326); c.quadraticCurveTo(282, 346, 306, 316); c.stroke(); c.fillStyle = '#8bc34a'; c.beginPath(); c.roundRect(262, 330, 26, 30, 12); c.fill(); },
-  drool: c => { c.fillStyle = '#5a1f1a'; c.beginPath(); c.ellipse(256, 318, 46, 26, 0, 0, Math.PI); c.fill(); c.stroke(); c.fillStyle = '#9fd8ff'; c.beginPath(); c.ellipse(286, 360, 9, 18, 0, 0, Math.PI * 2); c.fill(); },
-};
-function mouth(c, x, y, kind) { c.strokeStyle = INK; c.lineWidth = 11; (MOUTHS[kind] || MOUTHS.smile)(c); }
-function shades(c) {
-  c.fillStyle = '#16120f'; c.strokeStyle = INK; c.lineWidth = 8;
-  for (const x of [168, 344]) { c.beginPath(); c.roundRect(x - 62, 140, 124, 72, [10, 10, 34, 34]); c.fill(); }
-  c.beginPath(); c.moveTo(230, 160); c.lineTo(282, 160); c.stroke();
-  c.fillStyle = 'rgba(255,255,255,.35)'; for (const x of [140, 316]) { c.beginPath(); c.moveTo(x, 152); c.lineTo(x + 22, 152); c.lineTo(x + 6, 196); c.lineTo(x - 14, 196); c.fill(); }
+// the mouth from numbers: smile curve s, jaw open o, roundness r, smirk k, width w, teeth, tongue, tongue out, wobble
+function drawMouth(c, M, t, tr) {
+  const cx = 256 + tr, cy = 318, Wd = (64 * M.w) * (1 - M.r) + 24 * M.r, N = 24;
+  const base = u => cy + M.s * 20 * (1 - u * u) - M.s * 6 - M.k * 14 * u + M.wave * 7 * Math.sin(u * 9 + t * 6);
+  const upper = u => base(u) - M.o * (10 * (1 - u * u) * (1 - M.r) + 26 * M.r * Math.sqrt(Math.max(0, 1 - u * u)));
+  const lower = u => base(u) + M.o * (62 * Math.pow(Math.max(0, 1 - u * u), .7) * (1 - M.r * .35) + 24 * M.r * Math.sqrt(Math.max(0, 1 - u * u)));
+  c.strokeStyle = INK; c.lineWidth = 11;
+  if (M.o < .04) {
+    c.beginPath(); for (let i = 0; i <= N; i++) { const u = -1 + 2 * i / N; i ? c.lineTo(cx + u * Wd, base(u)) : c.moveTo(cx + u * Wd, base(u)); } c.stroke();
+  } else {
+    const path = () => { c.beginPath(); for (let i = 0; i <= N; i++) { const u = -1 + 2 * i / N; i ? c.lineTo(cx + u * Wd, upper(u)) : c.moveTo(cx + u * Wd, upper(u)); } for (let i = N; i >= 0; i--) { const u = -1 + 2 * i / N; c.lineTo(cx + u * Wd, lower(u)); } c.closePath(); };
+    path(); c.fillStyle = '#5a1f1a'; c.fill();
+    c.save(); path(); c.clip();
+    if (M.teeth > .02) { c.fillStyle = `rgba(255,255,255,${Math.min(1, M.teeth)})`; c.fillRect(cx - Wd, upper(0) - 4, Wd * 2, 10 + 12 * M.teeth); }
+    if (M.tongue > .02) { c.fillStyle = '#e8737a'; c.beginPath(); c.ellipse(cx, lower(0) - 6, Wd * .55, 6 + 16 * M.tongue * M.o, 0, 0, Math.PI * 2); c.fill(); }
+    c.restore();
+    path(); c.stroke();
+  }
+  if (M.out > .02) { const y = base(0) + 2; c.fillStyle = '#e8737a'; c.strokeStyle = INK; c.lineWidth = 6; c.beginPath(); c.roundRect(cx - 20, y, 40, 10 + 36 * M.out, [4, 4, 18, 18]); c.fill(); c.stroke(); c.lineWidth = 3; c.beginPath(); c.moveTo(cx, y + 6); c.lineTo(cx, y + 6 + 22 * M.out); c.stroke(); }
+  if (M.yuck > .02) { c.fillStyle = `rgba(139,195,74,${M.yuck})`; c.beginPath(); c.roundRect(cx + Wd * .2, base(.3) + 8, 26, 30, 12); c.fill(); }
+  if (M.drool > .02) { const len = 14 + 26 * ((t * .7) % 1); c.fillStyle = `rgba(159,216,255,${M.drool})`; c.beginPath(); c.ellipse(cx + Wd * .55, base(.55) + 10 + len / 2, 8, len / 2, 0, 0, Math.PI * 2); c.fill(); }
 }
-export function setFace(name) { if (FACES[name] && fs.name !== name) { fs.name = name; fs.dirty = true; } }
+function drawShades(c, a, glint) {
+  c.save(); c.globalAlpha = a; c.fillStyle = '#16120f'; c.strokeStyle = INK; c.lineWidth = 8;
+  for (const sx of [168, 344]) { c.beginPath(); c.roundRect(sx - 62, 140, 124, 72, [10, 10, 34, 34]); c.fill(); }
+  c.beginPath(); c.moveTo(230, 160); c.lineTo(282, 160); c.stroke();
+  c.fillStyle = 'rgba(255,255,255,.3)'; for (const sx of [140, 316]) { c.beginPath(); c.moveTo(sx, 152); c.lineTo(sx + 22, 152); c.lineTo(sx + 6, 196); c.lineTo(sx - 14, 196); c.fill(); }
+  if (glint >= 0 && glint <= 1) { const gx = 100 + glint * 320; c.fillStyle = 'rgba(255,255,255,.75)'; c.beginPath(); c.moveTo(gx, 142); c.lineTo(gx + 16, 142); c.lineTo(gx - 10, 210); c.lineTo(gx - 26, 210); c.fill(); }
+  c.restore();
+}
+function drawFace() { draw({ ...cur.L }, { ...cur.R }, { ...cur.M }, { blush: cur.blush, vein: cur.vein, sweatY: 0, glint: -1, spin: 0, beat: 1, drip: 0, tremble: 0, bAdd: 0 }, 1, 0); }
 
 // ---------------------------------------------------------------- the body
 // A crumpled kraft-paper grocery bag, built in code to match the reference photos: paper that's been
@@ -412,7 +528,7 @@ export function say(text, { title, face, move, buttons = [], ms = 5200, keep = f
   bubble.hidden = false; bubble.classList.remove('out'); void bubble.offsetWidth; bubble.classList.add('in');
   bubble.querySelectorAll('[data-tb]').forEach(el => el.onclick = e => { e.stopPropagation(); haptic(); const b = buttons[Number(el.dataset.tb)]; if (!b.stay) hush(); b.run?.(); });
   pinned = keep; clearTimeout(hideT); if (!keep) hideT = setTimeout(hush, buttons.length ? Math.max(ms * 2, 11000) : ms);
-  lastTalk = Date.now(); placeBubble();
+  lastTalk = Date.now(); placeBubble(); talkFor(text);
 }
 function hush() {
   clearTimeout(hideT); pinned = false;
@@ -635,7 +751,6 @@ function frame(now) {
   last = now;
   const t = now / 1000;
   // blinking and glancing around
-  blinkAt -= dt; if (blinkAt < 0) { fs.blink = 0; fs.dirty = true; if (blinkAt < -.12) { fs.blink = 1; blinkAt = 2 + Math.random() * 4; } }
   glanceT -= dt;
   if (glanceT < 0) {
     const away = glance[0] === 0 && glance[1] === 0 && Math.random() < .22;
@@ -666,7 +781,7 @@ function frame(now) {
   } else if (armL) { armL.rotation.z = -P.aL; armR.rotation.z = -P.aR; footL.rotation.x = -P.fL; footR.rotation.x = -P.fR; footL.position.y = -.58 + P.fL * .1; footR.position.y = -.58 + P.fR * .1; }
   shadow.scale.setScalar(1 - Math.min(.6, P.y * .5)); shadow.material.opacity = .28 - Math.min(.2, P.y * .15);
   stepFx(dt);
-  if (fs.dirty) drawFace();
+  faceStep(dt, t);
   renderer.render(scene, camera);
 }
 
