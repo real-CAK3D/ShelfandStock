@@ -430,11 +430,19 @@ let peek, custom = false;
 const navTop = () => document.querySelector('.tabbar')?.getBoundingClientRect().top || innerHeight;
 function savedPos() { try { const p = JSON.parse(localStorage.getItem('tote.pos') || 'null'); return p && isFinite(p.x) && isFinite(p.y) ? p : null; } catch { return null; } }
 function home() { const p = savedPos(); return p ? { x: clamp(p.x, 2, innerWidth - SZ.w - 2), y: clamp(p.y, 50, navTop() - SZ.h - 4) } : { x: 4, y: navTop() - SZ.h - 6 }; }
+// which way he faces: -1 = mirrored (facing right), 1 = as photographed (facing left)
+let facing = 1;
+function setFacing(dir) {
+  if (dir === facing || !rig?.children[0]) return; facing = dir;
+  const bag = rig.children[0]; bag.scale.x = Math.abs(bag.scale.x) * dir;
+  if (face) face.scale.x = Math.abs(face.scale.x) * dir; // keep the face itself un-mirrored so it reads right and looks at you
+}
 function moveTo(x, y, { instant = false } = {}) {
   x = clamp(x, 2, innerWidth - SZ.w - 2); y = clamp(y, 44, innerHeight - SZ.h - 2);
   wrap.classList.toggle('tote-moving', !instant);
   Object.assign(wrap.style, { left: x + 'px', top: y + 'px', bottom: 'auto' });
   if (peek) peek.classList.toggle('right', x + SZ.w / 2 > innerWidth / 2);
+  setFacing(x + SZ.w / 2 < innerWidth / 2 ? -1 : 1);
   if (!bubble.hidden) setTimeout(placeBubble, instant ? 0 : 720);
 }
 export function goHome() { moveTo(home().x, home().y); }
@@ -527,8 +535,8 @@ function spotNear(r) {
 function pointAt(r) {
   if (!r) return play('bigwave');
   const w = wrap.getBoundingClientRect(), dx = (r.left + r.width / 2) - (w.left + SZ.w / 2), dy = (r.top + r.height / 2) - (w.top + SZ.h / 2);
-  glance = [clamp(dx / 200, -1, 1), clamp(dy / 200, -1, 1)]; glanceT = 4;
-  play(dx < 0 ? 'pointL' : 'point', { face: 'curious' });
+  glance = [clamp(dx / 200, -1, 1), clamp(dy / 200, -1, 1)]; glanceT = 1.3; // a look at it, then back at you while he explains
+  play((dx > 0) !== (facing < 0) ? 'point' : 'pointL', { face: 'curious' });
 }
 const visibleRect = el => { if (!el?.isConnected) return null; const r = el.getBoundingClientRect(); return r.width > 4 && r.height > 4 ? r : null; };
 async function showEl(el) {
@@ -628,7 +636,12 @@ function frame(now) {
   const t = now / 1000;
   // blinking and glancing around
   blinkAt -= dt; if (blinkAt < 0) { fs.blink = 0; fs.dirty = true; if (blinkAt < -.12) { fs.blink = 1; blinkAt = 2 + Math.random() * 4; } }
-  glanceT -= dt; if (glanceT < 0) { glance = [(Math.random() - .5) * 1.4, (Math.random() - .5) * .8]; glanceT = 1.5 + Math.random() * 3; }
+  glanceT -= dt;
+  if (glanceT < 0) {
+    const away = glance[0] === 0 && glance[1] === 0 && Math.random() < .22;
+    glance = away ? [(Math.random() - .5) * .9, (Math.random() - .5) * .5] : [0, 0];
+    glanceT = away ? .7 + Math.random() * .6 : 3 + Math.random() * 4;
+  }
   const lx = fs.lookX + (glance[0] - fs.lookX) * Math.min(1, dt * 6), ly = fs.lookY + (glance[1] - fs.lookY) * Math.min(1, dt * 6);
   if (Math.abs(lx - fs.lookX) + Math.abs(ly - fs.lookY) > .01) { fs.lookX = lx; fs.lookY = ly; fs.dirty = true; }
   // nobody's tapped in a while: yawn, then nap
@@ -645,6 +658,7 @@ function frame(now) {
     for (const k of ['aL', 'aR', 'fL', 'fR']) if (q[k] != null) P[k] = q[k] + (k[0] === 'a' ? (k === 'aL' ? .1 : -.1) : 0);
     if (actT >= act.dur) { if (act.loop) { actT = 0; fired = new Set(); } else { act = null; setFace(restFace); } }
   }
+  if (facing < 0) { P.x = -P.x; P.ry = -P.ry; P.rz = -P.rz; }
   rig.position.set(P.x, P.y, 0); rig.rotation.set(P.rx, P.ry, P.rz); rig.scale.set(P.sx, P.sy, P.sx);
   if (puppet) {
     // the photo's arms rest bent across the front, so they swing less far than the drawn ones did
@@ -755,11 +769,10 @@ export async function startHelper() {
   cvs.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); quickMenu(); } });
   bubble.addEventListener('click', e => { if (!e.target.closest('button') && !pinned) hush(); });
   // his eyes follow your finger
-  const follow = e => { if (!alive || hidden) return; const w = wrap.getBoundingClientRect(); glance = [clamp((e.clientX - w.left - SZ.w / 2) / 220, -1, 1), clamp((e.clientY - w.top - SZ.h / 2) / 260, -1, 1)]; glanceT = 2.5; };
-  addEventListener('pointermove', follow, { passive: true });
+  const follow = e => { if (!alive || hidden) return; const w = wrap.getBoundingClientRect(); glance = [clamp((e.clientX - w.left - SZ.w / 2) / 260, -.8, .8), clamp((e.clientY - w.top - SZ.h / 2) / 300, -.6, .6)]; glanceT = .9; };
   addEventListener('pointerdown', e => { if (!wrap.contains(e.target)) { idleSince = Date.now(); follow(e); } }, { passive: true });
   subscribe(onChange);
-  window.__tote = { alive: () => alive, guide, explain, goHome, say, call: callTote, hide: hideTote, screenTour };
+  window.__tote = { alive: () => alive, guide, explain, goHome, say, call: callTote, hide: hideTote, screenTour, turn: setFacing };
 
   // first time on a screen: offer to show you around it
   addEventListener('hashchange', () => setTimeout(() => {
