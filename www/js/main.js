@@ -288,6 +288,8 @@ function profileSheet() {
   } else if (!me()) await loginScreen();
   paintMe();
   startLive();
+  // Tote, the shopping bag helper (3D, loads its library only now)
+  setTimeout(() => import('./ui/helper.js').then(m => m.startHelper()).catch(() => { }), 800);
   startNotify();
   startShoppingWatch();
   // receipts and screenshots shared into the app (Share → Shelf & Stock from the Walmart or Hannaford app, Gallery, Messages…)

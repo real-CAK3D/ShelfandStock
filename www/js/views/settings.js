@@ -119,6 +119,7 @@ function body(s) {
         <div class="seg" style="width:170px"><button data-iconstyle="fluent" class="${(s.icons || 'fluent') === 'fluent' ? 'on' : ''}" style="position:relative;z-index:1">3D 🍎</button><button data-iconstyle="native" class="${s.icons === 'native' ? 'on' : ''}" style="position:relative;z-index:1" data-noemo>Phone 🍎</button></div></div>
       <div class="setting"><div class="grow"><b>Cabinet doors</b><small>How cabinets look in the kitchen scene</small></div>
         <div class="seg" style="width:170px"><button data-cab="painted" class="${s.cabinets !== 'wood' ? 'on' : ''}" style="position:relative;z-index:1">Painted</button><button data-cab="wood" class="${s.cabinets === 'wood' ? 'on' : ''}" style="position:relative;z-index:1">Wood</button></div></div>
+      <div class="setting"><div class="grow"><b>🛍️ Tote, the bag helper</b><small>A little 3D shopping bag in the corner with tips and reactions</small></div><label class="toggle"><input type="checkbox" data-tote ${s.tote !== false ? 'checked' : ''}><i></i></label></div>
       <div class="setting" style="border:0"><div class="grow"><b>Haptics</b><small>Little buzzes when you tap</small></div><label class="toggle"><input type="checkbox" data-hap ${s.haptics ? 'checked' : ''}><i></i></label></div>
     </div>
     <div class="card pad" style="margin-bottom:14px">
@@ -308,6 +309,7 @@ export function render(root, params = {}) {
     if (t.dataset.zkind) update(s => { s.zones.find(z => z.id === t.dataset.zkind).kind = t.value; }, 'zone');
     if (t.dataset.sname) { const [zid, sid] = t.dataset.sname.split('|'); update(s => { s.zones.find(z => z.id === zid).sections.find(x => x.id === sid).name = t.value.trim() || 'Shelf'; }, 'zone'); }
     if (t.dataset.hap !== undefined) update(s => { s.settings.haptics = t.checked; });
+    if (t.dataset.tote !== undefined) { update(s => { s.settings.tote = t.checked; s.settings.toteQuietUntil = 0; }, 'prefs'); import('../ui/helper.js').then(m => t.checked ? m.startHelper() : m.stopHelper()); }
     if (t.dataset.nk) setNotifyPref(t.dataset.nk, t.checked);
     if (t.dataset.locshare !== undefined) { setSharing(t.checked); toast(t.checked ? 'The house will see when you’re at a saved store' : 'Store sharing off', { icon: '📍' }); }
     if (t.dataset.staple !== undefined) { const f = searchFoods(t.value, 1)[0]; if (f) update(s => { if (!s.settings.stapleIds.includes(f.id)) s.settings.stapleIds.push(f.id); }); t.value = ''; }
