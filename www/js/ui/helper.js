@@ -9,7 +9,7 @@ import { state, subscribe, update } from '../store.js';
 import { openSheet, esc, haptic, $ } from './dom.js';
 
 const V = 'vendor/three/';
-let T, renderer, scene, camera, rig, body, face, faceTex, faceCtx, armL, armR, footL, footR, shadow, glb = null;
+let T, renderer, scene, camera, rig, body, face, faceTex, faceCtx, armL, armR, footL, footR, shadow, glb = null, shadowY = -.74;
 let wrap, bubble, cvs, alive = false, raf = 0;
 
 // ---------------------------------------------------------------- faces
@@ -135,57 +135,147 @@ function shades(c) {
 export function setFace(name) { if (FACES[name] && fs.name !== name) { fs.name = name; fs.dirty = true; } }
 
 // ---------------------------------------------------------------- the body
-function kraftTexture() {
-  const c = document.createElement('canvas'); c.width = 256; c.height = 320; const x = c.getContext('2d');
-  x.fillStyle = '#dcae74'; x.fillRect(0, 0, 256, 320);
-  for (let i = 0; i < 900; i++) { x.fillStyle = `rgba(${Math.random() < .5 ? '90,55,25' : '255,235,200'},${Math.random() * .08})`; x.fillRect(Math.random() * 256, Math.random() * 320, 1 + Math.random() * 3, 6 + Math.random() * 26); }
-  // the folds a paper bag has: a crease near each side and the zig-zag top
-  x.strokeStyle = 'rgba(90,55,25,.18)'; x.lineWidth = 3; for (const fx of [22, 234]) { x.beginPath(); x.moveTo(fx, 30); x.lineTo(fx, 320); x.stroke(); }
-  x.fillStyle = 'rgba(90,55,25,.22)'; x.beginPath(); x.moveTo(0, 0); for (let i = 0; i <= 16; i++) x.lineTo(i * 16, i % 2 ? 22 : 12); x.lineTo(256, 0); x.fill();
-  const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t;
+// A crumpled kraft-paper grocery bag, built in code to match the reference photos: paper that's been
+// folded and squashed (random fold lines make a height map; it bumps the surface and shades the creases),
+// a zig-zag cut top, twisted paper-rope handles, origami arms and legs, and real groceries on top.
+const rnd = (a = 0, b = 1) => a + Math.random() * (b - a);
+let CRUMPLE = null;
+function crumple(N = 320) {
+  if (CRUMPLE) return CRUMPLE;
+  const h = new Float32Array(N * N);
+  // fold lines: each one steps the paper up on one side (a crease), big ones first, then smaller wrinkles
+  for (let f = 0; f < 90; f++) {
+    const big = f < 18, a = rnd(0, Math.PI), nx = Math.cos(a), ny = Math.sin(a), px = rnd(0, N), py = rnd(0, N);
+    const amp = (big ? rnd(.6, 1.1) : rnd(.15, .45)) * (Math.random() < .5 ? -1 : 1), w = big ? rnd(10, 22) : rnd(3, 7);
+    const len = big ? 1e9 : rnd(N * .15, N * .5); // small wrinkles only run so far
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const dx = x - px, dy = y - py, d = dx * nx + dy * ny, along = Math.abs(-dx * ny + dy * nx);
+      if (along > len) continue;
+      const fade = big ? 1 : 1 - along / len, k = Math.tanh(d / w);
+      h[y * N + x] += amp * fade * (k - (big ? 0 : Math.abs(k) * .6));
+    }
+  }
+  let lo = Infinity, hi = -Infinity; for (const v of h) { if (v < lo) lo = v; if (v > hi) hi = v; }
+  for (let i = 0; i < h.length; i++) h[i] = (h[i] - lo) / (hi - lo) * 2 - 1;
+  // colour: kraft brown with fibres, darker down in the creases, lighter on the ridges
+  const col = document.createElement('canvas'); col.width = col.height = N; const cx = col.getContext('2d'), img = cx.createImageData(N, N);
+  const nrm = document.createElement('canvas'); nrm.width = nrm.height = N; const nx2 = nrm.getContext('2d'), nimg = nx2.createImageData(N, N);
+  const at = (x, y) => h[((y + N) % N) * N + ((x + N) % N)];
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const i = y * N + x, gx = at(x + 1, y) - at(x - 1, y), gy = at(x, y + 1) - at(x, y - 1), crease = Math.min(1, Math.hypot(gx, gy) * 4);
+    const fib = (Math.random() - .5) * 12, shade = h[i] * 14 - crease * 12;
+    img.data.set([201 + shade + fib, 158 + shade * .9 + fib, 106 + shade * .7 + fib * .8, 255], i * 4);
+    const s = 7, l = Math.hypot(gx * s, gy * s, 1);
+    nimg.data.set([(-gx * s / l * .5 + .5) * 255, (gy * s / l * .5 + .5) * 255, (1 / l * .5 + .5) * 255, 255], i * 4);
+  }
+  // a few darker flecks, the way real kraft paper has them
+  for (let k = 0; k < 90; k++) { const x = rnd(0, N) | 0, y = rnd(0, N) | 0, i = (y * N + x) * 4; img.data[i] -= 40; img.data[i + 1] -= 35; img.data[i + 2] -= 25; }
+  cx.putImageData(img, 0, 0); nx2.putImageData(nimg, 0, 0);
+  const map = new T.CanvasTexture(col); map.colorSpace = T.SRGBColorSpace; map.anisotropy = 4;
+  const normalMap = new T.CanvasTexture(nrm);
+  CRUMPLE = { N, h, map, normalMap, sample: (u, v) => h[Math.min(N - 1, Math.max(0, (1 - v) * N | 0)) * N + Math.min(N - 1, Math.max(0, u * N | 0))] };
+  return CRUMPLE;
 }
+const paper = (tint = 1) => { const c = crumple(); return new T.MeshStandardMaterial({ map: c.map, normalMap: c.normalMap, normalScale: new T.Vector2(1.4, 1.4), roughness: .95, color: new T.Color(tint, tint, tint), side: T.DoubleSide }); };
+const flat = (color, rough = .8) => new T.MeshStandardMaterial({ color, roughness: rough, flatShading: true });
+// rough up the corners of a shape so it looks folded by hand rather than machined
+function jitter(g, amt) { const p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) + rnd(-amt, amt), p.getY(i) + rnd(-amt, amt), p.getZ(i) + rnd(-amt, amt)); g.computeVertexNormals(); return g; }
+
 function buildBag() {
-  const kraft = new T.MeshStandardMaterial({ map: kraftTexture(), roughness: .92 });
-  const side = new T.MeshStandardMaterial({ color: 0xc4925a, roughness: .95 });
-  const inside = new T.MeshStandardMaterial({ color: 0x5b3a1d, roughness: 1, side: T.DoubleSide });
-  const g = new T.BoxGeometry(1, 1.2, .62, 6, 10, 4);
-  // crinkle the paper a little, and pinch the gussets in at the middle of each side
-  const p = g.attributes.position;
+  const c = crumple(), bag = new T.Group();
+  // the paper box: front and back are the wide panels, the sides are the narrower gussets
+  const W = 1, Hh = 1.2, D = .62, g = new T.BoxGeometry(W, Hh, D, 26, 32, 16);
+  const p = g.attributes.position, uv = g.attributes.uv, nrm = g.attributes.normal;
   for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-    const n = Math.sin(x * 13 + y * 7) * Math.cos(z * 11 + y * 5) * .012;
-    const pinch = Math.abs(x) > .49 ? (1 - Math.abs(z) / .31) * .06 * (y + .6) / 1.2 : 0;
-    p.setXYZ(i, x - Math.sign(x) * pinch + n, y, z + n);
+    let x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const n = [nrm.getX(i), nrm.getY(i), nrm.getZ(i)], top = y > Hh / 2 - .001;
+    // crumple: push each panel in and out along its own facing, more in the middle than at the corners
+    const edge = Math.min(1, Math.min(W / 2 - Math.abs(x), D / 2 - Math.abs(z), Hh / 2 - Math.abs(y)) * 14 + .35);
+    const d = c.sample(uv.getX(i), uv.getY(i)) * .028 * edge;
+    x += n[0] * d; y += n[1] * d; z += n[2] * d;
+    // the gussets fold inward at the middle of each side, like a real grocery bag
+    if (Math.abs(n[0]) > .5) x -= Math.sign(x) * (1 - Math.abs(z) / (D / 2)) * .05;
+    // the cut top: a saw-tooth edge all the way round
+    if (top) { const t = (Math.abs(n[0]) > .5 ? z : x) * 34; y += (Math.abs(((t % 2) + 2) % 2 - 1) - .5) * .035; }
+    // a little sag and lean so it doesn't stand perfectly straight
+    x += Math.sin(y * 2.4) * .012; z += Math.cos(y * 1.7) * .008;
+    p.setXYZ(i, x, y, z);
   }
   g.computeVertexNormals();
-  // box faces: +x, -x, +y (top: open, shows the inside), -y, +z front, -z back
-  body = new T.Mesh(g, [side, side, inside, side, kraft, kraft]);
-  body.castShadow = true;
-  const bag = new T.Group(); bag.add(body);
-  // the open top: a dark inside you can see into, and a rim
-  const rim = new T.Mesh(new T.BoxGeometry(1.02, .05, .64), new T.MeshStandardMaterial({ color: 0xa8763f, roughness: .9 }));
-  rim.position.y = .6; bag.add(rim);
-  // groceries poking out of the top
-  for (const [e, x, y, rz, s] of [['🥖', -.22, .78, .35, .5], ['🥬', .2, .72, -.2, .42], ['🥕', .02, .74, .1, .36]]) {
-    const sp = emojiSprite(e, s); sp.position.set(x, y, -.05); sp.material.rotation = rz; bag.add(sp);
+  const open = new T.MeshBasicMaterial({ visible: false });
+  body = new T.Mesh(g, [paper(.86), paper(.86), open, paper(.8), paper(1), paper(.97)]);
+  body.castShadow = true; bag.add(body);
+  // the inside you can see down into
+  const inside = new T.Mesh(new T.PlaneGeometry(W * .96, D * .92), new T.MeshStandardMaterial({ color: 0x4a3018, roughness: 1 }));
+  inside.rotation.x = -Math.PI / 2; inside.position.y = .42; bag.add(inside);
+  addGroceries(bag);
+  // twisted paper-rope handles, one on the front panel and one on the back, standing up
+  const cv = document.createElement('canvas'); cv.width = 64; cv.height = 16; const rx = cv.getContext('2d');
+  rx.fillStyle = '#c49a64'; rx.fillRect(0, 0, 64, 16); rx.strokeStyle = 'rgba(90,60,30,.55)'; rx.lineWidth = 3;
+  for (let i = -16; i < 80; i += 8) { rx.beginPath(); rx.moveTo(i, 0); rx.lineTo(i + 10, 16); rx.stroke(); }
+  const ropeTex = new T.CanvasTexture(cv); ropeTex.wrapS = ropeTex.wrapT = T.RepeatWrapping; ropeTex.repeat.set(14, 1); ropeTex.colorSpace = T.SRGBColorSpace;
+  for (const z of [.2, -.2]) {
+    const curve = new T.CatmullRomCurve3([[-.2, .52, z], [-.22, .78, z * 1.05], [-.12, .98, z * 1.08], [.05, 1.02, z * 1.08], [.18, .86, z * 1.05], [.21, .52, z]].map(a => new T.Vector3(a[0], a[1], a[2])));
+    bag.add(new T.Mesh(new T.TubeGeometry(curve, 48, .02, 8), new T.MeshStandardMaterial({ map: ropeTex, roughness: .9 })));
   }
-  // rope-handle arms on each side, pivoting at the shoulder
-  const rope = new T.MeshStandardMaterial({ color: 0x8a5a2b, roughness: .8 });
+  // origami arms: shoulder, upper arm, elbow, forearm and a crumpled paper fist; built for the right side, mirrored for the left
   const mkArm = s => {
-    // built for the right side; the left one is the same arm mirrored
-    const pivot = new T.Group(); pivot.position.set(.5 * s, .42, 0); pivot.scale.x = s;
-    const loop = new T.Mesh(new T.TorusGeometry(.2, .035, 8, 24, Math.PI * 1.25), rope);
-    loop.rotation.z = -Math.PI * .62; loop.position.set(.12, -.1, 0);
-    const hand = new T.Mesh(new T.SphereGeometry(.075, 16, 12), new T.MeshStandardMaterial({ color: 0xf3e6cf, roughness: .7 }));
-    hand.position.set(.28, -.28, 0); pivot.add(loop, hand); bag.add(pivot); return pivot;
+    const sh = new T.Group(); sh.position.set(.5 * s, .08, .04); sh.scale.x = s;
+    const up = new T.Mesh(jitter(new T.BoxGeometry(.085, .24, .09, 2, 3, 2), .008), paper(.95)); up.position.set(.03, -.11, 0); up.rotation.z = .25; sh.add(up);
+    const el = new T.Group(); el.position.set(.06, -.22, 0); el.rotation.x = -1.15; el.rotation.z = -.35; sh.add(el);
+    const fo = new T.Mesh(jitter(new T.BoxGeometry(.08, .2, .085, 2, 3, 2), .008), paper(.92)); fo.position.y = -.1; el.add(fo);
+    const fist = new T.Mesh(jitter(new T.IcosahedronGeometry(.07, 1), .016), paper(.9)); fist.position.set(0, -.22, 0); fist.scale.set(1, 1.1, .9); el.add(fist);
+    const thumb = new T.Mesh(jitter(new T.BoxGeometry(.03, .07, .03), .005), paper(.9)); thumb.position.set(-.05, -.19, .04); thumb.rotation.z = .6; el.add(thumb);
+    for (const m of [up, fo, fist, thumb]) m.castShadow = true;
+    bag.add(sh); return sh;
   };
   armL = mkArm(-1); armR = mkArm(1);
-  // little feet
-  const shoe = new T.MeshStandardMaterial({ color: 0x4b2c17, roughness: .6 });
-  const mkFoot = s => { const f = new T.Mesh(new T.SphereGeometry(.13, 16, 10), shoe); f.scale.set(1.15, .55, 1.5); f.position.set(.22 * s, -.66, .06); bag.add(f); return f; };
-  footL = mkFoot(-1); footR = mkFoot(1);
+  // origami legs with folded-paper shoes
+  const mkLeg = s => {
+    const hip = new T.Group(); hip.position.set(.2 * s, -.58, .02);
+    const thigh = new T.Mesh(jitter(new T.BoxGeometry(.08, .13, .08, 2, 2, 2), .007), paper(.9)); thigh.position.y = -.06; thigh.rotation.z = .08 * s; hip.add(thigh);
+    const shin = new T.Mesh(jitter(new T.BoxGeometry(.075, .12, .075, 2, 2, 2), .007), paper(.9)); shin.position.set(-.01 * s, -.17, .01); shin.rotation.z = -.1 * s; hip.add(shin);
+    const shoe = new T.Mesh(jitter(new T.BoxGeometry(.15, .07, .23, 3, 2, 3), .01), paper(.88)); shoe.position.set(0, -.25, .05); hip.add(shoe);
+    for (const m of [thigh, shin, shoe]) m.castShadow = true;
+    bag.add(hip); return hip;
+  };
+  footL = mkLeg(-1); footR = mkLeg(1);
   return bag;
 }
+
+// real groceries poking out of the top, like the photo: a baguette, leafy greens, a carrot, broccoli and a red onion
+function addGroceries(bag) {
+  const G = new T.Group(); G.position.y = .45; bag.add(G);
+  // baguette: a long loaf with scored cuts and a golden crust
+  const cv = document.createElement('canvas'); cv.width = 128; cv.height = 64; const bx = cv.getContext('2d');
+  const gr = bx.createLinearGradient(0, 0, 0, 64); gr.addColorStop(0, '#f0c27a'); gr.addColorStop(.5, '#d9954a'); gr.addColorStop(1, '#b06a28');
+  bx.fillStyle = gr; bx.fillRect(0, 0, 128, 64); bx.strokeStyle = '#fbe6bd'; bx.lineWidth = 9;
+  for (let i = 0; i < 4; i++) { bx.beginPath(); bx.moveTo(14 + i * 28, 20); bx.lineTo(34 + i * 28, 44); bx.stroke(); }
+  for (let i = 0; i < 300; i++) { bx.fillStyle = `rgba(255,240,210,${Math.random() * .25})`; bx.fillRect(Math.random() * 128, Math.random() * 64, 1.5, 1.5); }
+  const bread = new T.CanvasTexture(cv); bread.colorSpace = T.SRGBColorSpace;
+  const loaf = new T.Mesh(new T.CapsuleGeometry(.085, .5, 6, 14), new T.MeshStandardMaterial({ map: bread, roughness: .85 }));
+  loaf.position.set(-.27, .22, .02); loaf.rotation.z = .55; loaf.rotation.x = -.1; G.add(loaf);
+  // leafy greens: crinkled leaves fanning up
+  const leafMat = new T.MeshStandardMaterial({ color: 0x4f9a3a, roughness: .7, side: T.DoubleSide, flatShading: true });
+  for (let i = 0; i < 7; i++) {
+    const lg = new T.PlaneGeometry(.16, .26, 4, 6), lp = lg.attributes.position;
+    for (let k = 0; k < lp.count; k++) { const x = lp.getX(k), y = lp.getY(k); lp.setZ(k, Math.sin(x * 40 + y * 20) * .012 + x * x * 1.5); }
+    lg.computeVertexNormals();
+    const leaf = new T.Mesh(lg, leafMat); leaf.position.set(-.08 + i * .03, .14 + rnd(0, .05), rnd(-.12, .1)); leaf.rotation.set(rnd(-.4, .4), rnd(0, Math.PI), rnd(-.5, .5)); G.add(leaf);
+  }
+  // carrot: orange root with a green top
+  const carrot = new T.Mesh(new T.ConeGeometry(.045, .3, 10), flat(0xe8742a, .6)); carrot.position.set(0, .2, -.06); carrot.rotation.z = Math.PI + .15; G.add(carrot);
+  for (let i = 0; i < 4; i++) { const st = new T.Mesh(new T.CylinderGeometry(.006, .006, .16), flat(0x3f8f2f)); st.position.set(.02 + i * .01, .42, -.06); st.rotation.z = -.3 + i * .2; G.add(st); }
+  // broccoli: a pale stalk under a bumpy dark-green head
+  const stalk = new T.Mesh(new T.CylinderGeometry(.035, .05, .16, 8), flat(0x8ab86a)); stalk.position.set(.17, .12, .02); G.add(stalk);
+  const floret = flat(0x2f6b25, .9);
+  for (let i = 0; i < 9; i++) { const b = new T.Mesh(jitter(new T.IcosahedronGeometry(.055, 1), .008), floret); const a = i / 9 * Math.PI * 2; b.position.set(.17 + Math.cos(a) * (i ? .06 : 0), .25 + (i ? 0 : .03), .02 + Math.sin(a) * (i ? .06 : 0)); G.add(b); }
+  // red onion: glossy purple bulb with a little tip
+  const onion = new T.Mesh(new T.SphereGeometry(.085, 16, 12), new T.MeshStandardMaterial({ color: 0x7a2448, roughness: .35 })); onion.scale.set(1, .92, 1); onion.position.set(.33, .14, .05); G.add(onion);
+  const tip = new T.Mesh(new T.ConeGeometry(.02, .06, 6), flat(0x9a5a6a)); tip.position.set(.33, .24, .05); G.add(tip);
+  G.traverse(o => { if (o.isMesh) o.castShadow = true; });
+}
+
 function addFace(parent, z = .345, y = .03, w = .9) {
   const c = document.createElement('canvas'); c.width = W; c.height = H; faceCtx = c.getContext('2d');
   faceTex = new T.CanvasTexture(c); faceTex.colorSpace = T.SRGBColorSpace; faceTex.anisotropy = 4;
@@ -362,7 +452,7 @@ function frame(now) {
     if (actT >= act.dur) { if (act.loop) { actT = 0; fired = new Set(); } else { act = null; setFace(restFace); } }
   }
   rig.position.set(P.x, P.y, 0); rig.rotation.set(P.rx, P.ry, P.rz); rig.scale.set(P.sx, P.sy, P.sx);
-  if (armL) { armL.rotation.z = P.aL; armR.rotation.z = -P.aR; footL.rotation.x = -P.fL; footR.rotation.x = -P.fR; footL.position.y = -.66 + P.fL * .12; footR.position.y = -.66 + P.fR * .12; }
+  if (armL) { armL.rotation.z = -P.aL; armR.rotation.z = -P.aR; footL.rotation.x = -P.fL; footR.rotation.x = -P.fR; footL.position.y = -.58 + P.fL * .1; footR.position.y = -.58 + P.fR * .1; }
   shadow.scale.setScalar(1 - Math.min(.6, P.y * .5)); shadow.material.opacity = .28 - Math.min(.2, P.y * .15);
   stepFx(dt);
   if (fs.dirty) drawFace();
@@ -370,21 +460,31 @@ function frame(now) {
 }
 
 // ---------------------------------------------------------------- setup
-async function maybeTripo() {
-  // a model made in Tripo AI, exported as GLB and saved as www/vendor/helper/bag.glb, replaces the drawn bag
+async function maybeModel() {
+  // a real model (AI-generated from a picture, saved as a GLB in vendor/helper and named in model.json) replaces the drawn bag;
+  // model.json can also turn it to face forward ("turn": degrees) and say where on the front the face goes ("faceY": 0..1 up the bag)
   try {
     const r = await fetch('vendor/helper/model.json').catch(() => null); if (!r?.ok) return;
-    const { file } = await r.json(); if (!file || !/^[\w.-]+\.glb$/.test(file)) return;
+    const cfg = await r.json(), file = cfg.file; if (!file || !/^[\w.-]+\.glb$/.test(file)) return;
     const { GLTFLoader } = await import('../../' + V + 'GLTFLoader.js');
     const g = await new GLTFLoader().loadAsync('vendor/helper/' + file);
-    const m = g.scene, box = new T.Box3().setFromObject(m), size = box.getSize(new T.Vector3()), mid = box.getCenter(new T.Vector3());
-    const k = 1.3 / size.y; m.scale.setScalar(k); m.position.set(-mid.x * k, -mid.y * k, -mid.z * k);
-    m.traverse(o => { if (o.isMesh) o.castShadow = true; });
-    body.parent.remove(body); for (const o of body.parent.children.slice()) if (o.isSprite || o.geometry?.type === 'BoxGeometry') o.parent.remove(o);
-    rig.children[0].add(m); glb = m;
-    // the face sits on the front of the model; the handle-arms and feet stay unless the model has its own (Tripo bags do)
-    face.position.z = size.z * k / 2 + .01; armL.visible = armR.visible = false;
-  } catch (e) { console.warn('Tote: no Tripo model', e); }
+    const m = g.scene; m.rotation.y = (Number(cfg.turn) || 0) * Math.PI / 180;
+    const holder = new T.Group(); holder.add(m);
+    let box = new T.Box3().setFromObject(holder); const size = box.getSize(new T.Vector3()), mid = box.getCenter(new T.Vector3());
+    const k = 1.45 / size.y; holder.scale.setScalar(k); holder.position.set(-mid.x * k, -mid.y * k - .02, -mid.z * k);
+    m.traverse(o => { if (o.isMesh) { o.castShadow = true; if (o.material) { o.material.roughness = Math.max(.75, o.material.roughness ?? 1); o.material.metalness = 0; } } });
+    const bag = rig.children[0];
+    for (const o of bag.children.slice()) if (o !== face) bag.remove(o);
+    bag.add(holder); glb = holder; armL = armR = footL = footR = null;
+    // put the face where the front of the paper actually is: shoot a ray at the bag from in front
+    holder.updateMatrixWorld(true); rig.updateMatrixWorld(true);
+    const fy = -.725 + 1.45 * (Number(cfg.faceY) || .45), ray = new T.Raycaster(new T.Vector3(0, fy, 5), new T.Vector3(0, 0, -1));
+    const hit = ray.intersectObject(holder, true)[0];
+    box = new T.Box3().setFromObject(holder);
+    face.position.set(0, fy, (hit ? hit.point.z : box.max.z) + .015);
+    const w = (box.max.x - box.min.x) * (Number(cfg.faceW) || .5); face.scale.setScalar(w / .9);
+    shadow.scale.setScalar(1); shadow.position.y = box.min.y + .01;
+  } catch (e) { console.warn('Tote: no model body', e); }
 }
 
 export async function startHelper() {
@@ -401,17 +501,17 @@ export async function startHelper() {
   renderer.setSize(cvs.clientWidth || 120, cvs.clientHeight || 140, false);
   renderer.shadowMap.enabled = true; renderer.outputColorSpace = T.SRGBColorSpace;
   scene = new T.Scene();
-  camera = new T.PerspectiveCamera(30, (cvs.clientWidth || 120) / (cvs.clientHeight || 140), .1, 50); camera.position.set(0, .45, 5.4); camera.lookAt(0, .2, 0);
+  camera = new T.PerspectiveCamera(30, (cvs.clientWidth || 120) / (cvs.clientHeight || 140), .1, 50); camera.position.set(0, .5, 5.6); camera.lookAt(0, .12, 0);
   scene.add(new T.HemisphereLight(0xfff6e6, 0x7a5636, 2.3));
   const sun = new T.DirectionalLight(0xffffff, 2.1); sun.position.set(2, 4, 3); scene.add(sun);
   shadow = new T.Mesh(new T.CircleGeometry(.62, 32), new T.MeshBasicMaterial({ color: 0x2a1708, transparent: true, opacity: .28, depthWrite: false }));
-  shadow.rotation.x = -Math.PI / 2; shadow.position.y = -.74; shadow.scale.set(1, 1, 1); scene.add(shadow);
+  shadow.rotation.x = -Math.PI / 2; shadow.position.y = -.86; shadow.scale.set(1, 1, 1); scene.add(shadow);
   rig = new T.Group(); const bag = buildBag(); rig.add(bag); scene.add(rig);
   addFace(bag);
   // keep the drawing sharp if the corner it sits in changes size
   new ResizeObserver(() => { const w = cvs.clientWidth, h = cvs.clientHeight; if (!w || !h) return; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }).observe(cvs);
   alive = true;
-  await maybeTripo();
+  await maybeModel();
   requestAnimationFrame(frame);
 
   // tap: a trick and a tip · hold: the menu · double tap: spin
