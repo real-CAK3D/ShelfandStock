@@ -1090,3 +1090,7 @@ img.emo { width: 1.18em; height: 1.18em; vertical-align: -0.22em; object-fit: co
 
 /* walking a pickup cart: rows are links, but read like the rest of the list */
 a.cart-walk, a.cart-walk:visited { text-decoration: none; color: var(--ink); }
+
+/* home: tell it what happened */
+.quick-say { display: flex; gap: 8px; margin: 10px 12px 0; }
+.quick-say .input { flex: 1; min-width: 0; }

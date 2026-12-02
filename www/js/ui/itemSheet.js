@@ -1,7 +1,7 @@
 // Item detail, editor, and the add-item flow (catalog search, barcode scan, label lookup).
 
 import { openPrices } from '../services/openprices.js';
-import { state, who, makeItem, addItem, saveItem, removeItem, adjustQty, addToList, sectionById, itemStatus, buyLabel, reorderDue, setBuySoon, stillGood, subsFor, fmtDate, fmtQty, catOf, allRecipes, recipeMatch, today, addDays, shelfLifeDays, storageKind, restockItem, setBatchDate, removeBatch, DATE_TYPES, span, priceInfo, money, parseQty, kindFrom, storeName, PULLS, pullOf, pullInfo, groupOf, groupQty, moveToPull, setPull, refillFrom, putAwayLeft, pullNowWhy, NUTRIENTS } from '../store.js';
+import { state, who, runsOutIn, makeItem, addItem, saveItem, removeItem, adjustQty, addToList, sectionById, itemStatus, buyLabel, reorderDue, setBuySoon, stillGood, subsFor, fmtDate, fmtQty, catOf, allRecipes, recipeMatch, today, addDays, shelfLifeDays, storageKind, restockItem, setBatchDate, removeBatch, DATE_TYPES, span, priceInfo, money, parseQty, kindFrom, storeName, PULLS, pullOf, pullInfo, groupOf, groupQty, moveToPull, setPull, refillFrom, putAwayLeft, pullNowWhy, NUTRIENTS } from '../store.js';
 import { flattenPhoto } from './flatten.js';
 import { savePhoto, shrink, fillPhotos } from '../services/photos.js';
 import { parseNutrition, parseIngredients } from '../services/labels.js';
@@ -74,6 +74,7 @@ export function showItem(id) {
         <div><small>Added</small><b>${fmtDate(it.added)}</b></div>
         <div><small>Low at</small><b>${it.minQty != null && it.minQty !== '' ? `${fmtQty(it.minQty)} ${esc(it.unit)}` : 'Not set'}</b></div>
         <div><small>Check it every</small><b>${it.reorderDays ? `${it.reorderDays} days` : 'Not set'}</b></div>
+        ${(() => { const d = gear ? null : runsOutIn(it); return d == null ? '' : `<div><small>At your pace</small><b>${d === 0 ? 'About gone' : `Lasts ~${d} day${d === 1 ? '' : 's'}`}</b></div>`; })()}
         <div><small>Category</small><b>${catOf(it.cat).emoji} ${esc(catOf(it.cat).name)}</b></div>
       </div>
       ${(() => {

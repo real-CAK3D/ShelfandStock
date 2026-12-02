@@ -2,7 +2,7 @@
 // Fix it and save, say it's right, toss it, or skip. "It's right" is remembered per thing, so it won't ask again.
 // Restock run: things whose grab-from spot is empty while more is put away, as a list of moves to make by hand.
 
-import { state, saveItem, removeItem, addToList, itemStatus, fmtQty, parseQty, setBatchDate, groupOf, pullOf, pullInfo, moveToPull, PULLS } from '../store.js';
+import { state, saveItem, removeItem, adjustQty, addToList, itemStatus, fmtQty, parseQty, setBatchDate, groupOf, pullOf, pullInfo, moveToPull, PULLS } from '../store.js';
 import { FOOD_BY_ID, GEAR_CATS, SUPPLY_CATS } from '../data/foods.js';
 import { openSheet, esc, icon, toast, haptic, confirmBox, $, imgOrEmoji, confetti } from './dom.js';
 import { crumb, showItem, labelSheet, editItem, datePickerHTML, wireDatePicker, stepFor, afterPull } from './itemSheet.js';
@@ -60,7 +60,7 @@ export function sweatShop({ only } = {}) {
         <button class="btn btn-ghost btn-sm" data-edit>✏️ Edit everything</button>
         <button class="btn btn-ghost btn-sm" data-open>${icon('next')} Open it</button>
       </div>
-      <div class="row" style="gap:8px;margin-bottom:8px"><button class="btn btn-ghost grow" data-toss style="color:var(--tomato)">🗑️ Toss it</button><button class="btn btn-ghost grow" data-ok>👍 It's right</button></div>
+      <div class="row" style="gap:8px;margin-bottom:8px"><button class="btn btn-ghost grow" data-toss style="color:var(--tomato)">🗑️ Toss it</button>${Number(it.qty) > 0 ? '<button class="btn btn-ghost grow" data-usedup>✅ Used it up</button>' : ''}<button class="btn btn-ghost grow" data-ok>👍 It's right</button></div>
       <div class="row" style="gap:8px"><button class="btn btn-ghost grow" data-skip>Skip</button><button class="btn btn-brass grow" data-save>${icon('check')} Save &amp; next</button></div>`;
     host.children[1].animate([{ opacity: 0, transform: 'translateX(30px)' }, { opacity: 1, transform: 'none' }], { duration: 350, easing: 'cubic-bezier(.2,.8,.2,1)' });
     const q = $('[data-qty]', host);
@@ -91,6 +91,8 @@ export function sweatShop({ only } = {}) {
       for (const x of same) saveItem({ ...structuredClone(x), group: lead.id, pull: x.id === lead.id ? pullOf(x) : (pullOf(x) === 'now' ? 'stock' : pullOf(x)) });
       toast(`Linked ${same.length} spots`, { icon: '🔗' }); fixed++; next();
     });
+    // eaten before anyone wrote it down: the count goes to 0 (and counts toward how fast the house uses it)
+    $('[data-usedup]', host)?.addEventListener('click', () => { adjustQty(it.id, -Number(it.qty)); const cur = state.items.find(x => x.id === it.id); if (cur?.needsCheck) { const c = structuredClone(cur); delete c.needsCheck; saveItem(c); } toast(`${it.name}: used up`, { icon: '✅' }); fixed++; next(); });
     $('[data-label]', host)?.addEventListener('click', () => labelSheet(it.id));
     $('[data-edit]', host).onclick = () => editItem(structuredClone(it));
     $('[data-open]', host).onclick = () => showItem(it.id);

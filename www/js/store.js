@@ -8,8 +8,8 @@ import { iso } from './data/holidays.js';
 
 const KEY = 'shelfstock.state';
 const OLD_KEY = 'larder.state'; // before the rename to Shelf & Stock
-const VERSION = 16;
-export const APP_VERSION = '1.15.0'; // shown in Settings; android/app/build.gradle's versionName matches it
+const VERSION = 17;
+export const APP_VERSION = '1.16.0'; // shown in Settings; android/app/build.gradle's versionName matches it
 
 // Who is signed in on this phone (see services/people.js); read directly to avoid an import cycle.
 export const who = () => { try { return localStorage.getItem('shelfstock.session'); } catch { return null; } };
@@ -19,16 +19,21 @@ export const today = () => iso(new Date());
 export const addDays = (d, n) => { const x = new Date(typeof d === 'string' ? d + 'T12:00' : d); x.setDate(x.getDate() + n); return iso(x); };
 export const daysBetween = (a, b) => Math.round((new Date(b + 'T12:00') - new Date(a + 'T12:00')) / 864e5);
 
+// the house's pets start with Clyde; his page fills in the rest
+export const PET_DEFAULT = { id: 'clyde', name: 'Clyde', kind: 'dog', cupsPerDay: null, bagLbs: {}, meds: [], vet: { name: '', phone: '', last: '', next: '' }, notes: '' };
+
 function blank() {
   return {
     v: VERSION,
     zones: structuredClone(DEFAULT_ZONES),
-    items: [], shopping: [], events: [], recipes: [], favorites: [], history: [], members: [], trips: [], stores: [], prices: [], barcodes: [], boxes: shedBoxes(), approvals: [], subs: [],
+    items: [], shopping: [], events: [], recipes: [], favorites: [], history: [], members: [], trips: [], stores: [], prices: [], barcodes: [], boxes: shedBoxes(), approvals: [], subs: [], pets: [structuredClone(PET_DEFAULT)],
     settings: { onboarded: false, household: 2, tourDone: false, wood: 'walnut', cabinets: 'painted', season: 'auto', stapleIds: ['salt', 'black-pepper', 'vegetable-oil', 'olive-oil'], expiryWarnDays: 3, haptics: true },
   };
 }
 
 const MIGRATIONS = {
+  // v16 → v17: Clyde's own page (how much he eats, his doses, the vet)
+  17: s => { s.pets ||= []; if (!s.pets.some(p => p.id === 'clyde')) s.pets.push(structuredClone(PET_DEFAULT)); },
   // v15 → v16: Clyde's grooming spot (shampoo, Bag Balm, brushes) next to his bone
   16: s => { for (const z of DEFAULT_ZONES.filter(z => z.kind === 'pet')) if (!s.zones.some(x => x.id === z.id)) s.zones.push(structuredClone(z)); },
   15: s => { s.subs ||= []; },
@@ -150,6 +155,12 @@ export function sanitize(s) {
   for (const r of s.subs || []) for (const x of r.subs || []) x.emoji = cleanEmoji(x.emoji, '🛒');
   // storage boxes: photos are ids into the photo store, nothing else
   const photoId = p => typeof p === 'string' && /^[a-z0-9_-]{4,64}$/i.test(p) ? p : null;
+  // pets: plain text and numbers only
+  for (const p of s.pets || []) {
+    p.name = String(p.name ?? 'Pet').slice(0, 40); p.cupsPerDay = Number(p.cupsPerDay) > 0 ? Number(p.cupsPerDay) : null;
+    p.meds = (Array.isArray(p.meds) ? p.meds : []).map(m => ({ id: String(m.id).slice(0, 20), name: String(m.name ?? '').slice(0, 60), everyDays: Math.max(1, Number(m.everyDays) || 30), last: /^\d{4}-\d\d-\d\d$/.test(m.last) ? m.last : '' }));
+    p.bagLbs = Object.fromEntries(Object.entries(p.bagLbs || {}).filter(([, v]) => Number(v) > 0).map(([k, v]) => [k, Number(v)]));
+  }
   for (const b of s.boxes || []) { b.code = String(b.code ?? '').slice(0, 12); b.color = b.color ? cleanColor(b.color) : null; b.photo = photoId(b.photo); b.inside = photoId(b.inside); }
   return s;
 }
@@ -294,6 +305,49 @@ export function reorderDue(it) {
 // only the first spot of a thing speaks for it, so 3 spots don't put it on the list 3 times
 export const needsBuying = it => isLead(it) && (isLow(it) || !!it.buySoon || reorderDue(it));
 export const buyLabel = it => !isLead(it) ? '' : groupQty(it) === 0 ? 'Out' : it.buySoon ? 'Buy soon' : isLow(it) ? 'Low' : reorderDue(it) ? 'Check it' : '';
+
+// ---------- how fast things go ----------
+// From the house's own history: how much of this thing was used over the last 90 days, per day.
+// Needs at least two uses a few days apart before it guesses.
+export function useRate(it) {
+  const nm = it.name.toLowerCase(), since = Date.now() - 90 * 864e5;
+  const used = (state.history || []).filter(h => h.type === 'used' && h.ts >= since && (it.foodId ? h.foodId === it.foodId : (h.name || '').toLowerCase() === nm));
+  if (used.length < 2) return null;
+  const span = (Date.now() - Math.min(...used.map(h => h.ts))) / 864e5;
+  if (span < 3) return null;
+  const total = used.reduce((a, h) => a + (Number(h.qty) || 0), 0);
+  return total > 0 ? total / span : null;
+}
+// days until it's gone at the house's pace (a pet's food goes by how much the pet eats)
+export function runsOutIn(it) {
+  if (isPetFood(it)) { const f = petFood(); return f.days; }
+  const r = useRate(it), q = groupQty(it);
+  return r && q > 0 ? Math.max(0, Math.round(q / r)) : null;
+}
+
+// ---------- pets ----------
+export const petById = (id = 'clyde') => (state.pets || []).find(p => p.id === id) || { ...structuredClone(PET_DEFAULT), id };
+export const isPetFood = it => it.sectionId === 'cl-bag' && it.foodId === 'dog-food' && it.unit === 'bag' && !/mixer|topper/i.test(`${it.name} ${it.kind || ''}`);
+const LB = { lb: 1, lbs: 1, pound: 1, pounds: 1, oz: 1 / 16, kg: 2.2046 };
+export const bagLbs = (it, pet = petById()) => { const m = String(it.size || '').match(/([\d.]+)\s*(lbs?|pounds?|oz|kg)\b/i); return m ? Number(m[1]) * LB[m[2].toLowerCase()] : Number(pet.bagLbs?.[it.id]) || null; };
+// dry food left, in cups (about 4 cups to the pound of kibble), and how many days that is
+export function petFood(pet = petById()) {
+  const bags = state.items.filter(i => isPetFood(i) && Number(i.qty) > 0);
+  const known = bags.filter(b => bagLbs(b, pet)), unknown = bags.filter(b => !bagLbs(b, pet));
+  const cups = Math.round(known.reduce((a, b) => a + Number(b.qty) * bagLbs(b, pet) * 4, 0) * 10) / 10;
+  const per = Number(pet.cupsPerDay) || 0;
+  return { bags, unknown, cups, days: per && !unknown.length ? Math.floor(cups / per) : null };
+}
+export const medDue = (m, on = today()) => !m.last || daysBetween(m.last, on) >= Number(m.everyDays || 30);
+export function petAlerts(pet = petById()) {
+  const out = (pet.meds || []).filter(m => medDue(m)).map(m => ({ kind: 'med', med: m, text: `${m.name} is due${m.last ? ` (last ${fmtDate(m.last)})` : ''}` }));
+  if (pet.vet?.next && daysBetween(today(), pet.vet.next) <= 14 && daysBetween(today(), pet.vet.next) >= 0) out.push({ kind: 'vet', text: `Vet visit ${fmtDate(pet.vet.next)}` });
+  const f = petFood(pet); if (f.days != null && f.days <= 10) out.push({ kind: 'food', text: f.days === 0 ? 'Out of dry food' : `Dry food runs out in about ${f.days} day${f.days === 1 ? '' : 's'}` });
+  return out;
+}
+export function savePet(p) { update(s => { s.pets ||= []; const i = s.pets.findIndex(x => x.id === p.id); if (i >= 0) s.pets[i] = p; else s.pets.push(p); }, 'pet'); }
+export function medGiven(petId, medId) { update(s => { const m = (s.pets || []).find(p => p.id === petId)?.meds?.find(x => x.id === medId); if (m) m.last = today(); }, 'pet'); }
+
 export function setBuySoon(id, on) { update(s => { const it = s.items.find(x => x.id === id); if (it) it.buySoon = !!on; }, 'item-buysoon'); }
 export function stillGood(id) { update(s => { const it = s.items.find(x => x.id === id); if (it) { it.checkedOn = today(); it.buySoon = false; } }, 'item-checked'); }
 
@@ -777,11 +831,14 @@ export function suggestions() {
   const push = (key, s) => { if (onList.has(key) || seen.has(key)) return; seen.add(key); out.push({ ...detail(key), ...s }); };
 
   for (const it of state.items) {
-    const key = it.foodId || it.name.toLowerCase();
+    // a thing kept in several spots speaks once, for all of them: none here but some in the laundry isn't "out"
+    if (!isLead(it)) continue;
+    const key = it.foodId || it.name.toLowerCase(), gq = groupQty(it), soon = gq > 0 ? runsOutIn(it) : null;
     if (it.buySoon) push(key, { name: it.name, foodId: it.foodId, emoji: it.emoji, unit: it.unit, qty: 1, reason: 'You marked this to buy soon', icon: '🔜' });
     else if (isLow(it)) push(key, { name: it.name, foodId: it.foodId, emoji: it.emoji, unit: it.unit, qty: Math.max(1, Number(it.minQty) * 2 - Number(it.qty)), reason: 'Running low', icon: '📉' });
-    else if (Number(it.qty) === 0) push(key, { name: it.name, foodId: it.foodId, emoji: it.emoji, unit: it.unit, qty: 1, reason: 'Out of stock', icon: '🚫' });
+    else if (gq === 0) push(key, { name: it.name, foodId: it.foodId, emoji: it.emoji, unit: it.unit, qty: 1, reason: 'Out of stock', icon: '🚫' });
     else if (reorderDue(it)) push(key, { name: it.name, foodId: it.foodId, itemId: it.id, emoji: it.emoji, unit: it.unit, qty: 1, reason: `Time to check: every ${it.reorderDays} days`, icon: '🔁', group: 'check' });
+    else if (soon != null && soon <= 7) push(key, { name: it.name, foodId: it.foodId, emoji: it.emoji, unit: it.unit, qty: 1, reason: soon === 0 ? 'About gone at the rate you use it' : `Runs out in about ${soon} day${soon === 1 ? '' : 's'} at your pace`, icon: '⏳' });
   }
   // Upcoming plan (next 14 days)
   const horizon = addDays(today(), 14);
@@ -799,7 +856,7 @@ export function suggestions() {
     const key = it.foodId || it.name.toLowerCase(), st = itemStatus(it);
     if (['today', 'soon'].includes(st.key) && it.cat !== 'leftovers') push(key, { name: it.name, foodId: it.foodId, emoji: it.emoji, unit: it.unit, qty: 1, reason: st.days === 0 ? 'Goes bad today — use it or replace it' : `Goes bad in ${st.days}d — use it or replace it`, icon: '⏰', group: 'perish' });
     // a restock level or a check-in on it means you've said when you want to hear about it
-    else if (Number(it.qty) === 1 && (it.minQty == null || it.minQty === '') && !it.reorderDays && ['ea', 'dozen', 'gal', 'loaf', 'jar', 'bottle', 'carton', 'bag', 'box', 'can', 'pack'].includes(it.unit) && FOOD_BY_ID[it.foodId] && !GEAR_CATS.has(it.cat) && !['household', 'spices', 'leftovers', 'storage'].includes(it.cat)) push(key, { name: it.name, foodId: it.foodId, emoji: it.emoji, unit: it.unit, qty: 1, reason: 'Only 1 left', icon: '🪫', group: 'few' });
+    else if (isLead(it) && groupQty(it) === 1 && (it.minQty == null || it.minQty === '') && !it.reorderDays && ['ea', 'dozen', 'gal', 'loaf', 'jar', 'bottle', 'carton', 'bag', 'box', 'can', 'pack'].includes(it.unit) && FOOD_BY_ID[it.foodId] && !GEAR_CATS.has(it.cat) && !['household', 'spices', 'leftovers', 'storage'].includes(it.cat)) push(key, { name: it.name, foodId: it.foodId, emoji: it.emoji, unit: it.unit, qty: 1, reason: 'Only 1 left', icon: '🪫', group: 'few' });
   }
   // Things you buy often but don't have
   const freq = {};

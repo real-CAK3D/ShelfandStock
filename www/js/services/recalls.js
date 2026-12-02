@@ -34,24 +34,30 @@ export async function refreshRecalls(force = false) {
 }
 
 const words = s => s.toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter(Boolean);
-const GENERIC = new Set(['great', 'value', 'store', 'brand', 'organic', 'the', 'co', 'inc', 'company', 'foods', 'food', 'farms']);
+const GENERIC = new Set(['great', 'value', 'store', 'brand', 'organic', 'the', 'co', 'inc', 'llc', 'company', 'foods', 'food', 'farms', 'farm']);
+// words that describe a product rather than say what it is; matching on these alone gave "yellow" mustard ↔ bread
+const LOOSE = new Set(['classic', 'original', 'natural', 'creamy', 'yellow', 'white', 'whole', 'fresh', 'instant', 'premium', 'style', 'flavor', 'flavored', 'minute', 'light', 'large', 'small', 'family', 'size', 'pack', 'with', 'free', 'sweet', 'extra', 'formula', 'dinner']);
+// only the product's own name counts: ingredient lists and directions mention everything ("cream", "wheat", "rice")
+const head = d => d.split(/\bingredients?\b|\bcontains\b|\bdirections?\b|\bdistributed\b/i)[0];
 
 // Which of our items (and list entries) might be part of a recall. Barcode matches are certain; brand + food are "check the label".
+// Brand + food means: the brand as a whole phrase in the product name or the recalling firm, and every word of what the thing
+// is (the catalog food's name, e.g. "peanut butter") in the product name, not counting the brand's own words.
 export function recallMatches() {
   if (!cache?.list?.length) return [];
   const things = [...state.items.map(i => ({ ...i, where: 'kitchen' })), ...state.shopping.filter(e => !e.done).map(e => ({ ...e, where: 'list' }))];
   const out = [];
   for (const rc of cache.list) {
-    const text = ` ${words(`${rc.desc} ${rc.firm}`).join(' ')} `;
+    const product = ` ${words(head(rc.desc)).join(' ')} `, firm = ` ${words(rc.firm).join(' ')} `;
     const hits = [];
     for (const it of things) {
       const code = (it.barcode || '').replace(/^0+/, '');
       if (code.length >= 8 && rc.codes.some(c => c === code || c.startsWith(code) || code.startsWith(c))) { hits.push({ it, sure: true }); continue; }
-      const brand = words(it.brand || '').filter(w => w.length > 2 && !GENERIC.has(w));
-      if (!brand.length || !brand.every(w => text.includes(` ${w} `))) continue;
-      const food = FOOD_BY_ID[it.foodId];
-      const names = [it.name, food?.name, ...(food?.aliases || [])].filter(Boolean).flatMap(n => words(n)).filter(w => w.length > 3);
-      if (names.some(w => text.includes(` ${w}`))) hits.push({ it, sure: false });
+      const bw = words(it.brand || '').filter(w => !GENERIC.has(w)), phrase = ` ${bw.join(' ')} `;
+      if (bw.join('').length < 3 || !(product.includes(phrase) || firm.includes(phrase))) continue;
+      const brandSet = new Set(bw), food = FOOD_BY_ID[it.foodId];
+      const what = words(food?.name || it.name).filter(w => w.length > 2 && !brandSet.has(w) && !LOOSE.has(w));
+      if (what.length && what.every(w => product.includes(` ${w} `) || product.includes(` ${w}s `))) hits.push({ it, sure: false });
     }
     if (hits.length) out.push({ rc, hits });
   }

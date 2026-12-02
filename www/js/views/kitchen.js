@@ -1,6 +1,6 @@
 // Home: the illustrated house, room by room. Tap a door to swing it open and look inside.
 
-import { state, itemStatus, needsBuying, pullOf, groupOf, fmtDate, fmtQty, recipeById, recipeMatch, today, suggestions, sectionById, allRecipes, subscribe, tint } from '../store.js';
+import { state, petById, petAlerts, petFood, itemStatus, needsBuying, pullOf, groupOf, fmtDate, fmtQty, recipeById, recipeMatch, today, suggestions, sectionById, allRecipes, subscribe, tint } from '../store.js';
 import { FOOD_BY_ID } from '../data/foods.js';
 import { HOUSE_ROOMS } from '../data/layout.js';
 import { esc, attr, icon, $, $$, countUp, imgOrEmoji, haptic } from '../ui/dom.js';
@@ -13,6 +13,8 @@ import { holidaysFor } from '../data/holidays.js';
 import { activityHTML, tripBannerHTML, tripDetail, liveStripHTML } from '../ui/house.js';
 import { weekCardHTML, reportSheet } from '../ui/report.js';
 import { recallMatches, recallSheet } from '../services/recalls.js';
+import { petSheet } from '../ui/pets.js';
+import { quickSheet } from '../ui/quick.js';
 
 // ---------- the house: rooms, each with walls you swipe between ----------
 // Boxes are [left, top, width, height] in % of the wall. In the kitchen, swiping right from the stove wall
@@ -274,9 +276,11 @@ const here = HOUSE_ROOMS.find(h => h.id === place);
   root.innerHTML = `
     <div class="hero-greet"><h2>${greeting()} 👋</h2><p>${items.length ? `${items.length} things in your house · ${cookable} recipes you can make right now` : 'Your kitchen is empty — tap ＋ to stock it.'}</p></div>
 
+    <form class="quick-say" data-quick><input class="input" name="q" enterkeyhint="go" autocomplete="off" placeholder="What happened? “used the last of the milk”" aria-label="Tell it what happened"><button class="btn btn-brass btn-sm" aria-label="Go">${icon('next')}</button></form>
     ${tripBannerHTML()}
     ${(() => { const m = recallMatches(); return m.length ? `<button class="recall-banner" data-recalls>🛡️ <span><b>${m.length} possible recall${m.length > 1 ? 's' : ''}</b> for something in your house. Tap to check the label.</span></button>` : ''; })()}
     <div data-live>${liveStripHTML()}</div>
+    ${(() => { const a = petAlerts(); return a.length ? `<button class="recall-banner ask-banner" data-pet>🐕 <span><b>${esc(petById().name)}:</b> ${a.map(x => esc(x.text)).join(' · ')}</span></button>` : ''; })()}
     ${(() => { const w = waitingForMe().length, a = myAnswers().length; return w || a ? `<button class="recall-banner ask-banner" data-asks>🙋 <span><b>${w ? `${w} request${w > 1 ? "s" : ""} waiting for your OK` : `${a} answer${a > 1 ? "s" : ""} to what you asked`}</b>${w ? " · tap to say yes or no" : ""}</span></button>` : ""; })()}
     <div class="house-tabs" data-tour="house">${HOUSE_ROOMS.map(h => `<button class="house-tab ${place === h.id ? 'on' : ''}" data-place="${h.id}"><span class="hi">${h.emoji}</span><b>${h.label}</b><span class="n">${placeCount(h.id)}</span></button>`).join('')}</div>
     <div class="room-tabs">${ROOMS.map((r, i) => `<button class="room-tab ${room === i ? 'on' : ''}" data-room="${i}" ${r.id === 'g-fridges' ? 'data-tour="garage-tab"' : ''}>${r.label} <span class="n">${roomCount(r)}</span></button>`).join('')}</div>
@@ -287,6 +291,7 @@ const here = HOUSE_ROOMS.find(h => h.id === place);
     <p class="small muted" style="text-align:center;margin:4px 0 0">Swipe to walk around the ${esc(here.label.toLowerCase())}</p>
 
     <div class="storage-row">
+      ${(() => { const p = petById(), f = petFood(p); return `<button class="chest wood-mid" data-pet><h4>${esc(p.name)}</h4><p>${f.days != null ? `Food lasts ~${f.days}d` : p.cupsPerDay ? 'Add his bag sizes' : 'Food, doses, vet'}</p><span class="big">🐕</span></button>`; })()}
       ${has('holiday') ? `<button class="chest wood-mid" data-zone="holiday" data-tour="holiday"><h4>${esc(zoneName('holiday'))}</h4><p>${itemsIn('holiday').length} items${nextHol ? ` · ${nextHol.emoji} ${esc(nextHol.name)} in ${Math.max(0, Math.round((new Date(nextHol.iso + 'T12:00') - new Date()) / 864e5))}d` : ''}</p><span class="big">🎁</span></button>` : ''}
       ${custom.map(z => `<button class="chest wood-dark" data-zone="${z.id}"><h4>${esc(z.name)}</h4><p>${itemsIn(z.id).length} items</p><span class="big">${{ pantry: '🚪', freezer: '❄️', fridge: '🧊', counter: '🍌' }[z.kind] || '📦'}</span></button>`).join('')}
       <button class="chest wood-dark" data-go="settings" style="opacity:.85"><h4>＋ Storage</h4><p>Basement shelf, bar cart, camper…</p><span class="big">🧰</span></button>
@@ -301,6 +306,7 @@ const here = HOUSE_ROOMS.find(h => h.id === place);
     <button class="btn btn-wood wood-mid btn-block" style="margin:12px 12px 0;width:calc(100% - 24px)" data-addreceipt>🧾 Add a receipt</button>
 
     ${(() => { const r = restockNeeds().length; return r ? `<button class="where-banner" style="margin:12px 12px 0;width:calc(100% - 24px);text-align:left;background:var(--sage-2);color:var(--sage)" data-restockrun>📦 <span class="grow"><b>Restock run: ${r} thing${r > 1 ? 's' : ''} to bring up.</b> Out where you grab them, but there's more in stock.</span>${icon('next')}</button>` : ''; })()}
+    ${(() => { const n = items.filter(i => itemStatus(i).key === 'expired' && Number(i.qty) > 0).length; return n ? `<button class="where-banner" style="margin:12px 12px 0;width:calc(100% - 24px);text-align:left" data-sweepdates>🗓️ <span class="grow"><b>${n} thing${n > 1 ? 's are' : ' is'} past the printed date.</b> Go through them: still good, used up, or toss.</span>${icon('next')}</button>` : ''; })()}
     ${(() => { const n = sweatCount(); return n ? `<button class="where-banner" style="margin:12px 12px 0;width:calc(100% - 24px);text-align:left" data-sweatshop>🧵 <span class="grow"><b>Sweat Shop: ${n} thing${n > 1 ? 's' : ''} to check.</b> Missing dates, pictures or labels, things past their date, and anything flagged. One at a time.</span>${icon('next')}</button>` : ''; })()}
     ${undated.length ? `<button class="where-banner" style="margin:12px 12px 0;width:calc(100% - 24px);text-align:left" data-labelall>🏷️ <span class="grow"><b>${undated.length} items have estimated dates.</b> Walk through and read the real dates off the packages.</span>${icon('next')}</button>` : ''}
 
@@ -332,6 +338,7 @@ const here = HOUSE_ROOMS.find(h => h.id === place);
       }, 60);
     }, { passive: true });
   }
+  $('[data-quick]', root)?.addEventListener('submit', e => { e.preventDefault(); const q = e.target.q.value.trim(); if (!q) return; quickSheet(q); e.target.q.value = ''; e.target.q.blur(); });
   root.onclick = e => {
     if (e.target.closest('[data-week]')) return reportSheet();
     if (e.target.closest('[data-recalls]')) return recallSheet();
@@ -349,6 +356,8 @@ const here = HOUSE_ROOMS.find(h => h.id === place);
     const g = e.target.closest('[data-go]'); if (g) return actions.go(g.dataset.go);
     const ev = e.target.closest('[data-ev]'); if (ev) return actions.openEvent(ev.dataset.ev);
     if (e.target.closest('[data-sweatshop]')) return sweatShop();
+    if (e.target.closest('[data-sweepdates]')) return sweatShop({ only: 'expired' });
+    if (e.target.closest('[data-pet]')) return petSheet();
     if (e.target.closest('[data-restockrun]')) return restockRun();
     if (e.target.closest('[data-labelall]')) return labelWalk(undated.map(i => i.id), { title: 'Label your kitchen', onDone: () => actions.go('kitchen') });
     if (e.target.closest('[data-addreceipt]')) return void import('../ui/receipt.js').then(m => m.receiptFlow());
