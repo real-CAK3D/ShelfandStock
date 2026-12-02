@@ -53,14 +53,15 @@ export function welcome() {
   });
 }
 
-const STEPS = [
+export const STEPS = [
   { view: 'kitchen', sel: '[data-tour=scene]', title: 'This is your kitchen', body: 'Every door opens. Tap one to swing it open and see what’s on each shelf. Badges show counts — orange means something expires soon, red means it already did.' },
   { view: 'kitchen', sel: '[data-tour=fridge]', title: 'The fridge', body: 'Top shelf, the sliding fresh box, the small and bottom shelves, two drawers, and the door bins (swipe to them), each tracked separately. The freezer drawer sits below it.' },
   { view: 'kitchen', sel: '[data-tour=cabinets]', title: 'Cabinets & pantry', body: 'Baking and spices, canned goods, snacks, pots and pans. Rename them to match your real kitchen in Settings.' },
   { view: 'kitchen', sel: '[data-tour=holiday]', title: 'Holiday closet', body: 'Roasting pan, cookie cutters, the good platter. Tag them “thanksgiving” or “christmas” and they show up on that holiday with exactly where they are.' },
   { view: 'kitchen', sel: '[data-tour=house]', title: 'Every room of the house', body: 'Kitchen, Bathroom, Basement, Garage and Shed each have their own walls to swipe through. In the kitchen, swipe right from the stove for the pantry closet and the garage fridges.' },
   { view: 'kitchen', sel: '[data-act=me]', title: 'That’s you', body: 'Everything you do is signed with your name, so the house sees things like “Andrew requested coffee”. Tap your picture to switch person or change your PIN.' },
-  { view: 'kitchen', sel: '[data-act=help]', title: 'Help, anytime', body: 'Tap ? and then tap anything on screen. Shelf & Stock explains what it is and how to use it.' },
+  { view: 'kitchen', sel: '[data-act=help]', title: 'Help, anytime', body: 'Tap ? and then tap anything on screen. I’ll hop over and tell you what it is and how to use it.' },
+  { view: 'kitchen', sel: null, title: 'I’m Tote, your guide', body: 'Tap me for help, a tour of whatever screen you’re on, or a tip. Hold me to ask me anything. Drag me wherever you like; drop me at the bottom and I’ll hide. Tap the little bag to call me back.' },
   { view: 'kitchen', sel: '.fab', title: 'Add groceries', body: 'Search 200+ foods, scan a barcode for the real label and nutrition, or add anything custom. Shelf & Stock suggests the shelf and an expiration date.' },
   { view: 'kitchen', sel: '[data-act=search]', title: 'Find anything', body: '“Where’s the cinnamon?” Search shows the exact cabinet and shelf, then opens it with the item highlighted.' },
   { view: 'stock', sel: '.tab[data-v=stock]', title: 'Stock', body: 'Everything in one list. Filter just the fridge, just one cabinet, one aisle, things expiring soon, or undated items you still need to label.' },
@@ -71,6 +72,9 @@ const STEPS = [
 ];
 
 export async function tour() {
+  // Tote walks you through it himself when he's up (he starts a moment after sign-in)
+  for (let k = 0; k < 30 && !window.__tote?.alive(); k++) await new Promise(r => setTimeout(r, 100));
+  if (window.__tote?.alive()) return window.__tote.guide(STEPS.map(s => ({ ...s })), { onEnd: () => { update(s => { s.settings.tourDone = true; }, 'tour'); actions.go('kitchen'); } });
   let i = 0;
   const blocker = Object.assign(document.createElement('div'), { className: 'tour-blocker' });
   const hole = Object.assign(document.createElement('div'), { className: 'tour-hole' });

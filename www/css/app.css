@@ -1095,16 +1095,30 @@ a.cart-walk, a.cart-walk:visited { text-decoration: none; color: var(--ink); }
 .quick-say { display: flex; gap: 8px; margin: 10px 12px 0; }
 .quick-say .input { flex: 1; min-width: 0; }
 
-/* Tote, the shopping bag helper: bottom-left above the tab bar, under sheets unless its menu is open */
-.tote { position: fixed; left: 4px; bottom: calc(var(--nav-h) + var(--safe-b) + 6px); width: 112px; height: 132px; z-index: 70; pointer-events: none; }
+/* Tote, the shopping bag helper: placed by script (he hops to things he's showing you), under sheets unless his menu is open */
+.tote { position: fixed; left: 4px; top: auto; bottom: calc(var(--nav-h) + var(--safe-b) + 6px); width: 112px; height: 132px; z-index: 70; pointer-events: none; transition: transform .45s var(--spring), opacity .3s; }
+.tote.tote-moving { transition: left .7s var(--ease), top .7s var(--ease), transform .45s var(--spring), opacity .3s; }
 .tote.tote-show { z-index: 90; }
-.tote canvas { width: 112px; height: 132px; display: block; pointer-events: auto; cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; outline: none; }
-.tote-bubble { position: absolute; left: 70px; bottom: 112px; width: max-content; max-width: min(260px, calc(100vw - 90px)); padding: 10px 13px; border-radius: 16px 16px 16px 4px; background: #fffaf0; color: var(--ink); box-shadow: 0 8px 24px rgba(40,20,5,.3); border: 2px solid #c99a62; font-size: 14px; line-height: 1.35; pointer-events: auto; transform-origin: 0 100%; }
+.tote.tote-guide { z-index: 402; }
+.tote.tote-hidden { transform: translateY(calc(100% + 60px)) scale(.6); opacity: 0; }
+.tote.tote-hidden canvas, .tote.tote-hidden .tote-bubble { pointer-events: none; }
+.tote.tote-dropzone { opacity: .55; transform: scale(.85); }
+.tote canvas { width: 112px; height: 132px; display: block; pointer-events: auto; cursor: grab; touch-action: none; -webkit-tap-highlight-color: transparent; outline: none; }
+.tote-bubble { position: absolute; left: 40px; bottom: 118px; width: max-content; max-width: min(280px, calc(100vw - 24px)); padding: 10px 13px; border-radius: 16px 16px 16px 4px; background: #fffaf0; color: var(--ink); box-shadow: 0 8px 24px rgba(40,20,5,.3); border: 2px solid #c99a62; font-size: 14px; line-height: 1.38; pointer-events: auto; transform-origin: 0 100%; }
+.tote-bubble.from-right { border-radius: 16px 16px 4px 16px; transform-origin: 100% 100%; }
+.tote-bubble.below { border-radius: 4px 16px 16px 16px; transform-origin: 0 0; }
+.tote-bubble.below.from-right { border-radius: 16px 4px 16px 16px; transform-origin: 100% 0; }
 .tote-bubble p { margin: 0; }
+.tote-title { display: block; font-family: Fraunces, serif; font-size: 16px; margin-bottom: 3px; color: #6b3f17; }
 .tote-bubble.in { animation: toteIn .35s var(--spring) both; }
 .tote-bubble.out { animation: toteOut .25s var(--ease) both; }
-.tote-btns { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
-.tote-btns button { padding: 6px 10px; border-radius: 10px; background: var(--paper-2); font-weight: 600; font-size: 13px; }
-.tote-btns button:first-child { background: var(--brass, #c99a62); color: #fff; }
+.tote-btns { display: flex; gap: 6px; margin-top: 9px; flex-wrap: wrap; }
+.tote-btns button { padding: 7px 11px; border-radius: 10px; background: var(--paper-2); font-weight: 600; font-size: 13px; }
+.tote-btns button.pri { background: #b8834a; color: #fff; }
+.tote-peek { position: fixed; left: 10px; bottom: calc(var(--nav-h) + var(--safe-b) + 4px); z-index: 70; width: 64px; height: 40px; padding: 0; border: 0; background: none; cursor: pointer; animation: totePeek 4s ease-in-out infinite; -webkit-tap-highlight-color: transparent; }
+.tote-peek.right { left: auto; right: 10px; }
+.tote-peek-bag { position: absolute; inset: 0; background: url(../vendor/helper/puppet/body.webp) center 0 / 64px auto no-repeat; filter: drop-shadow(0 -2px 4px rgba(0,0,0,.35)); }
+.tote-peek-hi { position: absolute; left: 50%; top: -18px; transform: translateX(-50%); font: 700 10px Inter, sans-serif; color: #fff4e2; background: #8a5a2b; padding: 2px 7px; border-radius: 8px; opacity: .92; white-space: nowrap; }
+@keyframes totePeek { 0%, 70%, 100% { transform: translateY(6px); } 78% { transform: translateY(-4px) rotate(-4deg); } 86% { transform: translateY(0) rotate(3deg); } }
 @keyframes toteIn { from { opacity: 0; transform: scale(.6) translateY(10px); } to { opacity: 1; transform: none; } }
 @keyframes toteOut { to { opacity: 0; transform: scale(.8) translateY(6px); } }

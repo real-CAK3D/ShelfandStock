@@ -3,9 +3,12 @@
 
 import { esc, haptic } from './dom.js';
 
-const HELP = [
+export const HELP = [
   // header & navigation
   ['[data-act=help]', '❓ Help mode', 'You’re in it! Tap anything on screen to see what it does. Tap “Done” at the top when you’re finished.'],
+  ['.fab-quick, [data-quick]', '💬 What happened?', 'Type what you did in plain words, like “used the last of the milk, bought 3 cans of tuna”. I show you what I understood, you fix anything I got wrong, then tap Apply.'],
+  ['.chest[data-pet]', '🐕 Clyde’s page', 'How much Clyde eats (so I can tell you when his food runs out), his flea and heartworm doses with Given today, his vet, and links to his MyPetID records.'],
+  ['[data-sweepdates]', '🗓️ Past their date', 'Everything past the date printed on its package, one at a time: still good (put a new date), used it up, or toss it.'],
   ['.live-strip', '🟢 Live', 'Who’s in the app right now and what they’re doing: adding to the list, editing the fridge, or at the store. Tap for the live panel. Needs Household sync.'],
   ['[data-tour=stores]', '🛒 Our stores', 'Save the stores you use (find them near you or save the one you’re standing in). With sharing on, the house sees “Poppy is at Hannaford” and your list pops up when you walk in.'],
   ['[data-act=me]', '👤 You', 'Who’s signed in on this phone. Tap to switch person, change your picture (emoji or a photo), or change your PIN.'],
@@ -127,7 +130,7 @@ const HELP = [
   ['.stepper', '🔢 Amount', 'Use − and ＋ or type a number.'],
 ];
 
-const VIEW_HELP = {
+export const VIEW_HELP = {
   kitchen: ['🏠 Kitchen', 'Your kitchen at a glance. Tap doors to open storage, check what to use soon, see what’s planned and what you should buy.'],
   stock: ['📋 Stock', 'Every item you have, where it is, and how fresh it is.'],
   recipes: ['🍳 Recipes', 'Find something to cook with what you have.'],
@@ -164,10 +167,11 @@ export function exitHelp() {
   document.removeEventListener('click', intercept, true);
   banner?.remove(); bubble?.remove(); lit?.classList.remove('help-lit');
   banner = bubble = lit = null;
+  window.__tote?.goHome?.();
 }
 
 function intercept(e) {
-  if (e.target.closest('.help-banner')) return;
+  if (e.target.closest('.help-banner, .tote, .tote-peek')) return;
   if (e.target.closest('[data-act=help]')) { e.preventDefault(); e.stopPropagation(); return exitHelp(); } // ? again = done
   if (e.target.closest('.help-bubble')) { if (e.target.closest('[data-gotit]')) { bubble.remove(); lit?.classList.remove('help-lit'); } return; }
   e.preventDefault(); e.stopPropagation();
@@ -183,6 +187,8 @@ function show(el, title, body, general = false) {
   haptic(10);
   lit?.classList.remove('help-lit');
   lit = el; el?.classList.add('help-lit');
+  // Tote does the explaining when he's around: he hops over, points at it and tells you
+  if (window.__tote?.alive()) { bubble?.remove(); bubble = null; return window.__tote.explain(el, title, general ? body + ' Tap anything on screen and I’ll tell you what it does.' : body); }
   bubble?.remove();
   bubble = document.createElement('div');
   bubble.className = 'help-bubble wood-dark';

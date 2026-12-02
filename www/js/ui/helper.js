@@ -7,6 +7,7 @@
 
 import { state, subscribe, update } from '../store.js';
 import { openSheet, esc, haptic, $ } from './dom.js';
+import { actions } from '../router.js';
 
 const V = 'vendor/three/';
 let T, renderer, scene, camera, rig, body, face, faceTex, faceCtx, armL, armR, footL, footR, shadow, glb = null, shadowY = -.74;
@@ -369,6 +370,7 @@ export const MOVES = {
   tumble: { dur: 2.4, face: 'dizzy', pose: t => t < 1 ? { rz: -ease(t) * 1.5, x: -t * .1, aL: 1, aR: 1 } : t < 1.6 ? { rz: -1.5, x: -.1, y: -.05 } : { rz: -1.5 * (1 - ease((t - 1.6) / .8)), x: -.1 * (1 - (t - 1.6) / .8), y: bump(t, 1.6, 2.4) * .2 }, at: { 1: () => fx('💫', 3, 'float') } },
   celebrate: { dur: 2.2, face: 'joy', pose: t => ({ y: Math.abs(S(t * 6)) * .45 * bump(t, 0, 2.2), aL: 2.6, aR: -2.6, rz: S(t * 12) * .08 }), at: { .1: () => fx(['🎉', '✨', '🎊', '⭐'], 10, 'burst'), 1.1: () => fx(['🎉', '✨'], 6, 'burst') } },
   point: { dur: 2.2, face: 'curious', pose: t => ({ aR: -1.4 * bump(t, 0, 2.2) * 1.4, rz: -.12 * bump(t, 0, 2.2), ry: .3 * bump(t, 0, 2.2) }) },
+  pointL: { dur: 2.2, face: 'curious', pose: t => ({ aL: 1.4 * bump(t, 0, 2.2) * 1.4, rz: .12 * bump(t, 0, 2.2), ry: -.3 * bump(t, 0, 2.2) }) },
   sniff: { dur: 2, face: 'disgusted', pose: t => ({ rx: .18 * bump(t, 0, .9) + S(t * 30) * .02 * bump(t, 0, .9), y: -.05 * bump(t, 0, .9), ry: -.25 * bump(t, 1, 2), aR: bump(t, 1, 2) * -1.2 }), at: { 1: () => fx('💨', 2, 'float') } },
   facepalm: { dur: 2, face: 'embarrassed', pose: t => ({ aR: -2.5 * bump(t, 0, 2) * 1.2, rx: .18 * bump(t, 0, 2) }) },
   shrug: { dur: 1.6, face: 'confused', pose: t => ({ aL: 1.6 * bump(t, 0, 1.6), aR: -1.6 * bump(t, 0, 1.6), sy: 1 - .06 * bump(t, 0, 1.6), rz: .06 * bump(t, 0, 1.6) }) },
@@ -387,7 +389,7 @@ export const MOVES = {
   gobble: { dur: 1.6, face: 'hungry', pose: t => ({ sy: 1 + S(t * 18) * .06 * bump(t, 0, 1.6), rx: -.1 }), at: { .2: () => fx(['🍪', '🍎'], 2, 'drop') } },
   cool: { dur: 2.2, face: 'cool', pose: t => ({ rz: -.1 * bump(t, 0, 2.2), aR: -.8 * bump(t, 0, 2.2), aL: .3, x: .05 * bump(t, 0, 2.2) }), at: { .3: () => fx('😎', 1, 'float') } },
 };
-const MOVE_NAMES = { wave: 'Wave', bigwave: 'Big wave', hop: 'Hop', jump: 'Jump & spin', spin: 'Spin', flip: 'Backflip', nod: 'Nod', shake: 'Shake no', dance: 'Dance', wiggle: 'Wiggle', shiver: 'Shiver', sneeze: 'Sneeze', yawn: 'Yawn', peek: 'Hide & peek', tumble: 'Fall over', celebrate: 'Celebrate', point: 'Point', sniff: 'Sniff', facepalm: 'Facepalm', shrug: 'Shrug', think: 'Think', pop: 'Pop', pack: 'Pack it in', stretch: 'Stretch', march: 'March', drumroll: 'Drumroll', bow: 'Bow', love: 'Love', cry: 'Cry', fume: 'Fume', dizzy: 'Dizzy', sleep: 'Nap', gobble: 'Snack', cool: 'Be cool' };
+const MOVE_NAMES = { wave: 'Wave', bigwave: 'Big wave', hop: 'Hop', jump: 'Jump & spin', spin: 'Spin', flip: 'Backflip', nod: 'Nod', shake: 'Shake no', dance: 'Dance', wiggle: 'Wiggle', shiver: 'Shiver', sneeze: 'Sneeze', yawn: 'Yawn', peek: 'Hide & peek', tumble: 'Fall over', celebrate: 'Celebrate', point: 'Point', pointL: 'Point left', sniff: 'Sniff', facepalm: 'Facepalm', shrug: 'Shrug', think: 'Think', pop: 'Pop', pack: 'Pack it in', stretch: 'Stretch', march: 'March', drumroll: 'Drumroll', bow: 'Bow', love: 'Love', cry: 'Cry', fume: 'Fume', dizzy: 'Dizzy', sleep: 'Nap', gobble: 'Snack', cool: 'Be cool' };
 
 let act = null, actT = 0, fired = new Set(), restFace = 'neutral';
 export function play(name, { face } = {}) {
@@ -398,57 +400,221 @@ export function play(name, { face } = {}) {
 }
 
 // ---------------------------------------------------------------- talking
-let hideT;
-export function say(text, { face, move, buttons = [], ms = 5200 } = {}) {
-  if (!alive || quiet()) return;
+// Tote's speech bubble sits beside him and moves to whichever side has room, away from whatever he's showing you.
+let hideT, pinned = false, avoid = null;
+export function say(text, { title, face, move, buttons = [], ms = 5200, keep = false, urgent = false, near = null } = {}) {
+  if (!alive) return;
+  if ((quiet() || hidden) && !urgent && !keep) return;
+  if (hidden) popOut();
   if (move) play(move, { face }); else if (face) setFace(face);
-  bubble.innerHTML = `<p>${esc(text)}</p>${buttons.length ? `<div class="tote-btns">${buttons.map((b, i) => `<button data-tb="${i}">${esc(b.label)}</button>`).join('')}</div>` : ''}`;
+  avoid = near;
+  bubble.innerHTML = `${title ? `<b class="tote-title">${esc(title)}</b>` : ''}<p>${esc(text)}</p>${buttons.length ? `<div class="tote-btns">${buttons.map((b, i) => `<button type="button" data-tb="${i}" class="${b.primary ? 'pri' : ''}">${esc(b.label)}</button>`).join('')}</div>` : ''}`;
   bubble.hidden = false; bubble.classList.remove('out'); void bubble.offsetWidth; bubble.classList.add('in');
-  bubble.querySelectorAll('[data-tb]').forEach(el => el.onclick = e => { e.stopPropagation(); buttons[Number(el.dataset.tb)].run?.(); hush(); });
-  clearTimeout(hideT); hideT = setTimeout(hush, buttons.length ? ms * 1.8 : ms);
-  lastTalk = Date.now();
+  bubble.querySelectorAll('[data-tb]').forEach(el => el.onclick = e => { e.stopPropagation(); haptic(); const b = buttons[Number(el.dataset.tb)]; if (!b.stay) hush(); b.run?.(); });
+  pinned = keep; clearTimeout(hideT); if (!keep) hideT = setTimeout(hush, buttons.length ? Math.max(ms * 2, 11000) : ms);
+  lastTalk = Date.now(); placeBubble();
 }
-function hush() { clearTimeout(hideT); bubble.classList.remove('in'); bubble.classList.add('out'); setTimeout(() => { if (bubble.classList.contains('out')) bubble.hidden = true; }, 260); }
+function hush() {
+  clearTimeout(hideT); pinned = false;
+  bubble.classList.remove('in'); bubble.classList.add('out');
+  setTimeout(() => { if (!bubble.classList.contains('out')) return; bubble.hidden = true; if (poppedOut && !guiding) duckBack(); }, 260);
+}
 const quiet = () => Number(state.settings.toteQuietUntil || 0) > Date.now();
+const pick = a => a[Math.floor(Math.random() * a.length)];
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
+// ---------------------------------------------------------------- where he stands
+const SZ = { w: 112, h: 132 };
+let peek, custom = false;
+const navTop = () => document.querySelector('.tabbar')?.getBoundingClientRect().top || innerHeight;
+function savedPos() { try { const p = JSON.parse(localStorage.getItem('tote.pos') || 'null'); return p && isFinite(p.x) && isFinite(p.y) ? p : null; } catch { return null; } }
+function home() { const p = savedPos(); return p ? { x: clamp(p.x, 2, innerWidth - SZ.w - 2), y: clamp(p.y, 50, navTop() - SZ.h - 4) } : { x: 4, y: navTop() - SZ.h - 6 }; }
+function moveTo(x, y, { instant = false } = {}) {
+  x = clamp(x, 2, innerWidth - SZ.w - 2); y = clamp(y, 44, innerHeight - SZ.h - 2);
+  wrap.classList.toggle('tote-moving', !instant);
+  Object.assign(wrap.style, { left: x + 'px', top: y + 'px', bottom: 'auto' });
+  if (peek) peek.classList.toggle('right', x + SZ.w / 2 > innerWidth / 2);
+  if (!bubble.hidden) setTimeout(placeBubble, instant ? 0 : 720);
+}
+export function goHome() { moveTo(home().x, home().y); }
+// the bubble goes above or below him (whichever has room and doesn't cover the thing he's pointing at), kept on screen
+function placeBubble() {
+  if (bubble.hidden) return;
+  const w = wrap.getBoundingClientRect(), bw = bubble.offsetWidth, bh = bubble.offsetHeight;
+  const right = w.left + SZ.w / 2 > innerWidth / 2;
+  let left = right ? SZ.w - 40 - bw : 40; left = clamp(left, 6 - w.left, innerWidth - 6 - w.left - bw);
+  const above = { top: w.top - bh + 14, bottom: w.top + 14 }, below = { top: w.bottom - 10, bottom: w.bottom - 10 + bh };
+  const fits = r => r.top > 8 && r.bottom < innerHeight - 8;
+  const hits = r => avoid && r.bottom > avoid.top && r.top < avoid.bottom && w.left + left < avoid.right && w.left + left + bw > avoid.left;
+  let useAbove = fits(above) && !hits(above) ? true : fits(below) && !hits(below) ? false : fits(above);
+  Object.assign(bubble.style, { left: left + 'px', right: 'auto', top: useAbove ? 'auto' : (SZ.h - 10) + 'px', bottom: useAbove ? (SZ.h - 14) + 'px' : 'auto' });
+  bubble.classList.toggle('from-right', right); bubble.classList.toggle('below', !useAbove);
+}
+
+// ---------------------------------------------------------------- hiding and calling him back
+let hidden = false, poppedOut = false;
+function setHidden(v, { save = true } = {}) {
+  hidden = v; wrap.classList.toggle('tote-hidden', v); peek.hidden = !v;
+  if (save) { try { localStorage.setItem('tote.hidden', v ? '1' : ''); } catch { } }
+}
+const wantsHidden = () => { try { return localStorage.getItem('tote.hidden') === '1'; } catch { return false; } };
+export function hideTote() { hush(); play('peek'); setTimeout(() => { setHidden(true); goHome(); }, 700); }
+export function callTote() { poppedOut = false; setHidden(false); wakeUp(false); play('pop'); setTimeout(() => quickMenu(pick(['You called? 👋', 'I’m here! What do you need?', 'Ta-da! How can I help?'])), 350); }
+// something needs you while he's tucked away: he pops up, says it, and ducks back down after
+function popOut() { poppedOut = true; setHidden(false, { save: false }); play('pop'); }
+function duckBack() { setTimeout(() => { if (bubble.hidden && !guiding && poppedOut && wantsHidden()) { poppedOut = false; play('peek'); setTimeout(() => setHidden(true, { save: false }), 600); } }, 1800); }
+
+// ---------------------------------------------------------------- what he says when you tap him
 const TIPS = [
   ['Type what happened in the box up top, like “used the last of the milk”, and I’ll update the shelves.', 'point'],
   ['Things kept in two places? Link them in the Sweat Shop so the list counts both.', 'think'],
   ['The Restock run tells you what to bring up from the laundry pantry.', 'march'],
   ['Tap a door in the kitchen picture to look inside that cabinet.', 'wave'],
   ['Got a receipt? Snap it and I’ll stock everything on it.', 'pack'],
-  ['Clyde has his own page now. Tell me how much he eats and I’ll watch his food.', 'love'],
-  ['Long-press me to see all my faces and tricks.', 'wiggle'],
+  ['Clyde has his own page. Tell me how much he eats and I’ll watch his food.', 'love'],
+  ['Drag me anywhere you like. Drop me at the bottom and I’ll hide.', 'wiggle'],
   ['Dates are easier with the label walk: one package at a time.', 'nod'],
   ['Things past their date get their own sweep card on the home screen.', 'sniff'],
   ['I learn how fast you use things, and warn you a week before they run out.', 'think'],
+  ['Hold me down to ask me anything, or to see my faces and tricks.', 'bow'],
 ];
 let lastTalk = 0, lastTip = -1;
-function tip() { let i; do i = Math.floor(Math.random() * TIPS.length); while (i === lastTip && TIPS.length > 1); lastTip = i; say(TIPS[i][0], { move: TIPS[i][1] }); }
+function tip() { let i; do i = Math.floor(Math.random() * TIPS.length); while (i === lastTip && TIPS.length > 1); lastTip = i; say(TIPS[i][0], { move: TIPS[i][1], keep: false, urgent: true }); }
+function quickMenu(greet) {
+  say(greet || pick(['Hi! What can I do for you?', 'Need a hand?', 'What are we doing?']), { move: 'wave', urgent: true, ms: 9000, buttons: [
+    { label: '🧭 Show me around', run: () => screenTour() },
+    { label: '❓ What’s this?', run: () => document.querySelector('[data-act=help]')?.click() },
+    { label: '💬 Ask me', run: () => menu(true) },
+    { label: '💡 Tip', run: tip },
+    { label: '🙈 Hide', run: hideTote },
+  ] });
+}
 
-// what happens in the house → how Tote takes it
+// what happens in the house → how Tote takes it. Little things only show when he's out; important ones pop him out.
 function onChange(why) {
-  if (!alive || quiet()) return;
+  if (!alive || quiet() || guiding) return;
   wakeUp(false);
   const h = state.history?.at(-1), fresh = h && Date.now() - (h.ts || 0) < 4000;
   if (why === 'item-qty' && fresh && h.type === 'used' && h.last) {
     const name = h.name;
-    return say(`Aw, the ${name} is all gone. Want it on the shopping list?`, { move: 'cry', buttons: [{ label: '🛒 Add it', run: () => import('../store.js').then(m => { m.addToList({ name, foodId: h.foodId }); play('pack'); }) }, { label: 'No thanks' }] });
+    return say(`Aw, the ${name} is all gone. Want it on the shopping list?`, { move: 'cry', urgent: true, buttons: [{ label: '🛒 Add it', primary: true, run: () => import('../store.js').then(m => { m.addToList({ name, foodId: h.foodId }); play('pack'); }) }, { label: 'No thanks' }] });
   }
-  if (why === 'item-qty' && fresh && h.type === 'tossed') return say(`Phew. Out it goes.`, { move: 'sniff' });
-  if (why === 'item-qty' && fresh && h.type === 'used') return play(Math.random() < .5 ? 'nod' : 'hop');
+  if (why === 'item-qty' && fresh && h.type === 'tossed') return say('Phew. Out it goes.', { move: 'sniff' });
+  if (why === 'item-qty' && fresh && h.type === 'used') return hidden ? null : play(Math.random() < .5 ? 'nod' : 'hop');
   if (why === 'item-remove' && fresh && h.type === 'tossed') return say('Into the trash. Good call.', { move: 'sniff' });
-  if (why === 'list-add') { const e = state.shopping.filter(x => !x.done).at(-1); if (e) { fx(e.emoji && /\p{Extended_Pictographic}/u.test(e.emoji) ? e.emoji : '🛒', 1, 'drop'); return say(`${e.name} is on the list.`, { move: 'pack' }); } }
-  if (why === 'list-check') return play(Math.random() < .7 ? 'hop' : 'nod', { face: 'happy' });
-  if (['list-stock', 'receipt', 'item-restock'].includes(why)) return say('Groceries! My favorite. Everything’s put away.', { move: 'celebrate' });
+  if (why === 'list-add') { const e = state.shopping.filter(x => !x.done).at(-1); if (e && !hidden) { fx(e.emoji && /\p{Extended_Pictographic}/u.test(e.emoji) ? e.emoji : '🛒', 1, 'drop'); return say(`${e.name} is on the list.`, { move: 'pack' }); } }
+  if (why === 'list-check') return hidden ? null : play(Math.random() < .7 ? 'hop' : 'nod', { face: 'happy' });
+  if (['list-stock', 'receipt', 'item-restock'].includes(why)) return say('Groceries! My favorite. Everything’s put away.', { move: 'celebrate', urgent: why !== 'item-restock' });
   if (why === 'item-add') return say('Got it. Welcome to the house!', { move: 'pack' });
   if (why === 'cooked') return say('Smells amazing in here.', { move: 'love' });
   if (why === 'pet') return say('Clyde says thanks. 🐾', { move: 'wave' });
-  if (why === 'event-save') return play('think');
+  if (why === 'event-save') return hidden ? null : play('think');
+}
+
+// ---------------------------------------------------------------- showing you things
+// He hops over next to the thing, points at it, and explains. A spotlight dims everything else during a walkthrough.
+let guiding = false;
+function spotNear(r) {
+  if (!r) return { x: innerWidth / 2 - SZ.w / 2, y: innerHeight * .42 };
+  const cx = clamp(r.left + r.width / 2 - SZ.w / 2 + (r.left + r.width / 2 > innerWidth / 2 ? -40 : 40), 2, innerWidth - SZ.w - 2);
+  const bottomRoom = navTop() - r.bottom, topRoom = r.top - 50;
+  if (r.height > innerHeight * .55) return { x: r.left + r.width / 2 > innerWidth / 2 ? 4 : innerWidth - SZ.w - 4, y: navTop() - SZ.h - 6 }; // a huge target: stand in a corner
+  if (bottomRoom > SZ.h + 10) return { x: cx, y: r.bottom + 6 };
+  if (topRoom > SZ.h + 10) return { x: cx, y: r.top - SZ.h - 6 };
+  return { x: r.left > SZ.w + 10 ? r.left - SZ.w - 6 : Math.min(innerWidth - SZ.w - 2, r.right + 6), y: clamp(r.top + r.height / 2 - SZ.h / 2, 50, navTop() - SZ.h - 4) };
+}
+function pointAt(r) {
+  if (!r) return play('bigwave');
+  const w = wrap.getBoundingClientRect(), dx = (r.left + r.width / 2) - (w.left + SZ.w / 2), dy = (r.top + r.height / 2) - (w.top + SZ.h / 2);
+  glance = [clamp(dx / 200, -1, 1), clamp(dy / 200, -1, 1)]; glanceT = 4;
+  play(dx < 0 ? 'pointL' : 'point', { face: 'curious' });
+}
+const visibleRect = el => { if (!el?.isConnected) return null; const r = el.getBoundingClientRect(); return r.width > 4 && r.height > 4 ? r : null; };
+async function showEl(el) {
+  if (!el) return null;
+  let r = visibleRect(el); if (!r) return null;
+  if (r.top < 60 || r.bottom > navTop() - 10) { el.scrollIntoView({ block: 'center', behavior: 'smooth' }); await sleep(420); r = visibleRect(el); }
+  return r;
+}
+export async function explain(el, title, body) {
+  if (!alive) return;
+  setHidden(false, { save: false }); poppedOut = wantsHidden();
+  const r = await showEl(el), s = spotNear(r);
+  hush(); moveTo(s.x, s.y); play('hop'); await sleep(700); pointAt(r);
+  say(body, { title, keep: true, urgent: true, near: r, buttons: [{ label: 'Got it 👍', primary: true, run: () => { if (!document.body.classList.contains('help-mode')) goHome(); } }] });
+}
+export async function guide(steps, { onEnd } = {}) {
+  if (!alive || guiding || !steps.length) return false;
+  guiding = true; setHidden(false, { save: false }); wakeUp(false);
+  const blocker = Object.assign(document.createElement('div'), { className: 'tour-blocker' });
+  const hole = Object.assign(document.createElement('div'), { className: 'tour-hole' });
+  document.body.append(blocker, hole); wrap.classList.add('tote-guide');
+  let i = 0, busy = false;
+  const end = done => {
+    blocker.remove(); hole.remove(); wrap.classList.remove('tote-guide'); guiding = false; hush(); goHome();
+    if (done) { play('celebrate'); } else play('bow');
+    if (wantsHidden()) { poppedOut = true; duckBack(); }
+    onEnd?.(done);
+  };
+  const show = async () => {
+    if (busy) return; busy = true;
+    const s = steps[i];
+    if (s.view && actions.current?.() !== s.view) { actions.go(s.view); await sleep(420); }
+    const el = s.el?.isConnected ? s.el : s.sel ? document.querySelector(s.sel) : null;
+    const r = await showEl(el);
+    if (r) { const pad = 8; Object.assign(hole.style, { left: r.left - pad + 'px', top: r.top - pad + 'px', width: r.width + pad * 2 + 'px', height: r.height + pad * 2 + 'px', opacity: 1, borderRadius: getComputedStyle(el).borderRadius === '50%' ? '50%' : '18px' }); }
+    else Object.assign(hole.style, { left: '50%', top: '45%', width: '0px', height: '0px' });
+    hush(); const sp = spotNear(r); moveTo(sp.x, sp.y); play(i === 0 ? 'bigwave' : 'hop'); await sleep(720);
+    if (r) pointAt(r); else play(i === steps.length - 1 ? 'celebrate' : 'wave');
+    const last = i === steps.length - 1;
+    say(s.body, { title: `${s.title}  ·  ${i + 1}/${steps.length}`, keep: true, urgent: true, near: r, buttons: [
+      ...(i > 0 ? [{ label: '◀ Back', stay: true, run: () => { i--; show(); } }] : []),
+      { label: last ? 'Done 🎉' : 'Next ▶', primary: true, stay: !last, run: () => { if (last) end(true); else { i++; show(); } } },
+      ...(!last ? [{ label: 'Skip', run: () => end(false) }] : []),
+    ] });
+    busy = false;
+  };
+  show();
+  return true;
+}
+// a walkthrough of whatever screen you're on, built from the help notes for the things that are actually showing
+export async function screenTour() {
+  const { HELP, VIEW_HELP } = await import('./help.js');
+  const v = actions.current?.() || 'kitchen', seen = new Set(), found = [];
+  for (const [sel, title, body] of HELP) {
+    for (const el of document.querySelectorAll(sel)) {
+      if (seen.has(el) || el.closest('.tote, .tote-peek, .sheet, .help-banner')) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width < 8 || r.height < 8 || r.right < 0 || r.left > innerWidth || r.top + scrollY > innerHeight * 2.2) continue;
+      if (el.closest('.tabbar') && !el.classList.contains('on') && !el.matches(`[data-v=${v}]`)) continue;
+      const text = sel === '[data-act=help]' ? 'Tap ? and then tap anything on screen. I’ll hop over and tell you what it is.' : body;
+      seen.add(el); found.push({ el, title, body: text, y: r.top + scrollY }); break;
+    }
+  }
+  found.sort((a, b) => a.y - b.y);
+  const [vt, vb] = VIEW_HELP[v] || VIEW_HELP.kitchen;
+  return guide([{ title: vt, body: vb }, ...found.slice(0, 8).map(f => ({ el: f.el, title: f.title, body: f.body }))]);
+}
+// answers: the help notes, the tour stops and the tips, ranked by how many of your words they share
+async function ask(q) {
+  const [{ HELP }, { STEPS }] = await Promise.all([import('./help.js'), import('./tour.js')]);
+  const words = String(q).toLowerCase().split(/[^a-z0-9]+/).filter(w => w.length > 2 && !['the', 'and', 'how', 'what', 'where', 'does', 'can', 'for', 'you', 'this', 'that', 'with', 'are', 'tote'].includes(w));
+  if (!words.length) return [];
+  const all = [...HELP.map(([sel, title, body]) => ({ sel, title, body })), ...STEPS.filter(s => s.sel).map(s => ({ ...s })), ...TIPS.map(([body]) => ({ title: '💡 Tip', body }))];
+  const score = e => { const t = e.title.toLowerCase(), b = e.body.toLowerCase(); return words.reduce((n, w) => n + (t.includes(w) ? 3 : 0) + (b.includes(w) ? 1 : 0), 0); };
+  const seenT = new Set(), key = e => e.title.toLowerCase().replace(/[^a-z ]+/g, '').trim();
+  return all.map(e => ({ e, s: score(e) })).filter(x => x.s > 0).sort((a, b) => b.s - a.s).map(x => x.e).filter(e => !seenT.has(key(e)) && seenT.add(key(e))).slice(0, 6);
+}
+async function answer(e) {
+  let el = e.sel ? [...document.querySelectorAll(e.sel)].find(visibleRect) : null;
+  if (!el && e.view) { actions.go(e.view); await sleep(450); el = e.sel ? [...document.querySelectorAll(e.sel)].find(visibleRect) : null; }
+  if (el) return explain(el, e.title, e.body);
+  say(e.body, { title: e.title, keep: true, urgent: true, move: 'think', buttons: [{ label: 'Got it 👍', primary: true }] });
 }
 
 // ---------------------------------------------------------------- the loop
-let last = 0, blinkAt = 2, idleSince = Date.now(), asleep = false, glance = 0, glanceT = 0;
+let last = 0, blinkAt = 2, idleSince = Date.now(), asleep = false, glance = [0, 0], glanceT = 0;
 function wakeUp(talk = true) {
   idleSince = Date.now();
   if (asleep) { asleep = false; act = null; play('stretch'); if (talk) setTimeout(() => say('Huh? Oh! I’m up, I’m up.', { face: 'embarrassed' }), 300); }
@@ -545,50 +711,129 @@ export async function startHelper() {
   await maybeModel();
   requestAnimationFrame(frame);
 
-  // tap: a trick and a tip · hold: the menu · double tap: spin
-  let downAt = 0, holdT, taps = 0, tapT;
-  cvs.addEventListener('pointerdown', () => { downAt = Date.now(); holdT = setTimeout(() => { haptic(20); menu(); downAt = 0; }, 600); });
-  cvs.addEventListener('pointerup', () => {
-    clearTimeout(holdT); if (!downAt) return; haptic();
+  // the little bag that peeks up from the bottom when he's hiding; tap it to call him back
+  peek = document.createElement('button');
+  peek.className = 'tote-peek'; peek.type = 'button'; peek.hidden = true; peek.setAttribute('aria-label', 'Call Tote');
+  peek.innerHTML = '<span class="tote-peek-bag"></span><span class="tote-peek-hi">Tote</span>';
+  document.body.append(peek);
+  peek.onclick = () => { haptic(); callTote(); };
+  moveTo(home().x, home().y, { instant: true });
+  if (wantsHidden()) setHidden(true, { save: false });
+  addEventListener('resize', () => { if (!guiding) goHome(); });
+
+  // touch: tap = what do you need · double tap = a trick · hold = ask me / the menu · drag = move him (drop at the bottom to hide)
+  let downAt = 0, holdT, taps = 0, tapT, drag = null, pokes = [];
+  cvs.addEventListener('pointerdown', e => {
+    downAt = Date.now(); const w = wrap.getBoundingClientRect();
+    drag = { x0: e.clientX, y0: e.clientY, ox: w.left, oy: w.top, moved: false, id: e.pointerId };
+    try { cvs.setPointerCapture(e.pointerId); } catch { }
+    holdT = setTimeout(() => { if (drag?.moved) return; haptic(20); menu(); downAt = 0; }, 600);
+  });
+  cvs.addEventListener('pointermove', e => {
+    if (!drag || guiding) return;
+    const dx = e.clientX - drag.x0, dy = e.clientY - drag.y0;
+    if (!drag.moved && Math.hypot(dx, dy) > 10) { drag.moved = true; clearTimeout(holdT); hush(); setFace('excited'); wakeUp(false); }
+    if (drag.moved) { moveTo(drag.ox + dx, drag.oy + dy, { instant: true }); wrap.classList.toggle('tote-dropzone', e.clientY > innerHeight - 70); }
+  });
+  cvs.addEventListener('pointerup', e => {
+    clearTimeout(holdT);
+    if (drag?.moved) {
+      wrap.classList.remove('tote-dropzone'); drag = null; downAt = 0;
+      if (e.clientY > innerHeight - 70) { try { localStorage.removeItem('tote.pos'); } catch { } return hideTote(); }
+      const w = wrap.getBoundingClientRect(); try { localStorage.setItem('tote.pos', JSON.stringify({ x: w.left, y: w.top })); } catch { }
+      play('hop', { face: 'happy' }); return;
+    }
+    drag = null; if (!downAt) return; haptic();
     if (asleep) return wakeUp();
     idleSince = Date.now(); taps++; clearTimeout(tapT);
-    tapT = setTimeout(() => { if (taps > 1) play(Math.random() < .5 ? 'spin' : 'flip'); else if (bubble.hidden) tip(); else hush(); taps = 0; }, 260);
+    // too many pokes and he gets a bit much about it
+    pokes = [...pokes.filter(t => Date.now() - t < 4000), Date.now()];
+    if (pokes.length === 6) { pokes = []; taps = 0; return say(pick(['Hey! That tickles! 😆', 'Okay, okay, I’m awake!', 'Easy on the paper, I crinkle!']), { move: pick(['wiggle', 'fume', 'dizzy']), urgent: true }); }
+    tapT = setTimeout(() => { if (guiding) return; if (taps > 1) play(pick(['spin', 'flip', 'jump', 'dance'])); else if (bubble.hidden || !bubble.classList.contains('in')) quickMenu(); else if (!pinned) hush(); taps = 0; }, 260);
   });
-  cvs.addEventListener('pointerleave', () => clearTimeout(holdT));
-  cvs.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tip(); } });
-  bubble.addEventListener('click', hush);
-  addEventListener('pointerdown', e => { if (!wrap.contains(e.target)) idleSince = Date.now(); }, { passive: true });
+  cvs.addEventListener('pointercancel', () => { clearTimeout(holdT); drag = null; wrap.classList.remove('tote-dropzone'); });
+  cvs.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); quickMenu(); } });
+  bubble.addEventListener('click', e => { if (!e.target.closest('button') && !pinned) hush(); });
+  // his eyes follow your finger
+  const follow = e => { if (!alive || hidden) return; const w = wrap.getBoundingClientRect(); glance = [clamp((e.clientX - w.left - SZ.w / 2) / 220, -1, 1), clamp((e.clientY - w.top - SZ.h / 2) / 260, -1, 1)]; glanceT = 2.5; };
+  addEventListener('pointermove', follow, { passive: true });
+  addEventListener('pointerdown', e => { if (!wrap.contains(e.target)) { idleSince = Date.now(); follow(e); } }, { passive: true });
   subscribe(onChange);
-  addEventListener('hashchange', () => { if (Date.now() - lastTalk > 45e3 && Math.random() < .25) setTimeout(tip, 900); });
-  // a hello, once a day
+  window.__tote = { alive: () => alive, guide, explain, goHome, say, call: callTote, hide: hideTote, screenTour };
+
+  // first time on a screen: offer to show you around it
+  addEventListener('hashchange', () => setTimeout(() => {
+    if (!alive || guiding || document.body.classList.contains('help-mode') || !state.settings.tourDone) return;
+    const v = actions.current?.(); if (!v) return;
+    const seenV = state.settings.toteSeen || [];
+    if (!seenV.includes(v)) {
+      update(s => { s.settings.toteSeen = [...(s.settings.toteSeen || []), v]; }, 'prefs');
+      import('./help.js').then(({ VIEW_HELP }) => say(`First time in ${(VIEW_HELP[v] || ['here'])[0].replace(/^\S+\s/, '')}? Want me to show you around?`, { move: 'bigwave', urgent: true, buttons: [{ label: '🧭 Show me', primary: true, run: () => screenTour() }, { label: 'Not now' }] }));
+    } else if (Date.now() - lastTalk > 60e3 && Math.random() < .2 && !hidden) tip();
+  }, 1200));
+
+  // a hello, once a day, then anything that needs you today
   const day = new Date().toDateString();
   if (state.settings.toteHello !== day) {
     const h = new Date().getHours();
-    setTimeout(() => say(h < 5 ? 'Up late? Me too. Snack run?' : h < 12 ? 'Good morning! I’m Tote. Tap me for tips, hold me for tricks.' : h < 17 ? 'Hey there! Tap me for tips, hold me for tricks.' : 'Evening! Need anything for dinner?', { move: h < 5 ? 'yawn' : 'bigwave' }), 1500);
+    setTimeout(() => say(h < 5 ? 'Up late? Me too. Snack run?' : h < 12 ? 'Good morning! I’m Tote, your guide. Tap me any time.' : h < 17 ? 'Hey there! Tap me if you need a hand.' : 'Evening! Need anything for dinner?', { move: h < 5 ? 'yawn' : 'bigwave', urgent: true }), 1500);
     update(s => { s.settings.toteHello = day; }, 'prefs');
-  } else setTimeout(() => play('wave'), 1200);
+    setTimeout(async () => {
+      const st = await import('../store.js');
+      const today = state.items.filter(i => Number(i.qty) > 0 && st.itemStatus(i).key === 'today');
+      const pet = st.petAlerts?.() || [];
+      if (today.length) say(`${today.length === 1 ? today[0].name + ' goes' : today.length + ' things go'} bad today. Want to see?`, { move: 'worried', urgent: true, buttons: [{ label: '👀 Show me', primary: true, run: () => actions.go('stock', { status: 'expiring' }) }, { label: 'Later' }] });
+      else if (pet.length) say(`Clyde: ${pet.map(a => a.text).join(' · ')}`, { move: 'love', urgent: true, buttons: [{ label: '🐕 His page', primary: true, run: () => import('./pets.js').then(m => m.petSheet()) }, { label: 'Later' }] });
+    }, 9000);
+  } else if (!hidden) setTimeout(() => play('wave'), 1200);
 }
 
-export function stopHelper() { alive = false; cancelAnimationFrame(raf); renderer?.dispose(); wrap?.remove(); wrap = null; }
+export function stopHelper() { alive = false; cancelAnimationFrame(raf); renderer?.dispose(); wrap?.remove(); peek?.remove(); wrap = peek = null; delete window.__tote; }
 
-function menu() {
+function menu(focusAsk = false) {
   openSheet({
     title: '🛍️ Tote',
-    html: `<p class="small muted" style="margin-top:0">Tap a face or a trick to see it.</p>
-      <div class="group-h">Faces · ${Object.keys(FACES).length}<span class="line"></span></div>
-      <div class="row wrap" style="gap:6px">${Object.keys(FACES).map(k => `<button class="chip" data-face="${k}">${esc(FACE_NAMES[k] || k)}</button>`).join('')}</div>
-      <div class="group-h">Tricks · ${Object.keys(MOVES).length}<span class="line"></span></div>
-      <div class="row wrap" style="gap:6px">${Object.keys(MOVES).map(k => `<button class="chip" data-move="${k}">${esc(MOVE_NAMES[k] || k)}</button>`).join('')}</div>
-      <div class="row" style="gap:8px;margin-top:14px"><button class="btn btn-ghost grow" data-quiet>🤫 Quiet for an hour</button><button class="btn btn-ghost grow" data-hide>👋 Put Tote away</button></div>
-      <p class="small muted">Turn Tote back on in Settings.</p>`,
+    html: `<label class="field" style="margin-top:0"><span>Ask me anything</span><input class="input" data-ask placeholder="e.g. how do I scan a receipt?" enterkeyhint="search" autocomplete="off"></label>
+      <div data-answers></div>
+      <div class="row wrap" style="gap:8px;margin:10px 0 4px">
+        <button class="btn btn-ghost grow" data-screen>🧭 Tour this screen</button>
+        <button class="btn btn-ghost grow" data-fulltour>🗺️ Full app tour</button>
+      </div>
+      <div class="row wrap" style="gap:8px;margin-bottom:6px">
+        <button class="btn btn-ghost grow" data-hidetote>🙈 Hide (tap the bag to call me)</button>
+        <button class="btn btn-ghost grow" data-quiet>🤫 Quiet for an hour</button>
+      </div>
+      <details style="margin-top:8px"><summary class="small" style="font-weight:700;cursor:pointer">😀 My ${Object.keys(FACES).length} faces and ${Object.keys(MOVES).length} tricks</summary>
+        <div class="group-h">Faces<span class="line"></span></div>
+        <div class="row wrap" style="gap:6px">${Object.keys(FACES).map(k => `<button class="chip" data-face="${k}">${esc(FACE_NAMES[k] || k)}</button>`).join('')}</div>
+        <div class="group-h">Tricks<span class="line"></span></div>
+        <div class="row wrap" style="gap:6px">${Object.keys(MOVES).filter(k => k !== 'pointL').map(k => `<button class="chip" data-move="${k}">${esc(MOVE_NAMES[k] || k)}</button>`).join('')}</div>
+      </details>
+      <button class="btn btn-ghost btn-block" data-off style="margin-top:12px;color:var(--tomato)">👋 Turn Tote off (back on in Settings)</button>`,
     onMount: (b, close) => {
-      wrap.classList.add('tote-show'); // sit above the sheet while you pick
-      b.querySelectorAll('[data-face]').forEach(x => x.onclick = () => { restFace = 'neutral'; setFace(x.dataset.face); act = null; asleep = false; clearTimeout(faceBack); faceBack = setTimeout(() => setFace('neutral'), 4000); });
-      b.querySelectorAll('[data-move]').forEach(x => x.onclick = () => { asleep = x.dataset.move === 'sleep'; play(x.dataset.move); });
-      $('[data-quiet]', b).onclick = () => { update(s => { s.settings.toteQuietUntil = Date.now() + 3600e3; }, 'prefs'); hush(); play('peek'); close(); };
-      $('[data-hide]', b).onclick = () => { update(s => { s.settings.tote = false; }, 'prefs'); close(); play('bow'); setTimeout(stopHelper, 1600); };
+      hush();
+      // previewing a face or trick brings him up front, at the top where he doesn't cover the menu
+      const front = () => { if (wrap.classList.contains('tote-show')) return; if (hidden) setHidden(false, { save: false }); wrap.classList.add('tote-show'); moveTo(innerWidth - SZ.w - 56, 46); };
+      const inp = $('[data-ask]', b), out = $('[data-answers]', b);
+      let t;
+      const run = async () => {
+        const res = await ask(inp.value);
+        out.innerHTML = !inp.value.trim() ? '' : res.length ? res.map((e, i) => `<button class="irow" data-ans="${i}" style="width:100%;text-align:left;padding:10px"><span class="t"><b>${esc(e.title)}</b><small style="white-space:normal">${esc(e.body.slice(0, 120))}${e.body.length > 120 ? '…' : ''}</small></span></button>`).join('') : '<p class="small muted">Hmm, I don’t know that one yet. Try other words, or tap “Tour this screen”.</p>';
+        out.querySelectorAll('[data-ans]').forEach(x => x.onclick = () => { close(); setTimeout(() => answer(res[Number(x.dataset.ans)]), 320); });
+        if (res.length) play('think');
+      };
+      inp.addEventListener('input', () => { clearTimeout(t); t = setTimeout(run, 250); });
+      inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); run(); } });
+      if (focusAsk) setTimeout(() => inp.focus(), 350);
+      $('[data-screen]', b).onclick = () => { close(); setTimeout(screenTour, 350); };
+      $('[data-fulltour]', b).onclick = () => { close(); setTimeout(() => actions.tour?.(), 350); };
+      $('[data-hidetote]', b).onclick = () => { close(); hideTote(); };
+      b.querySelectorAll('[data-face]').forEach(x => x.onclick = () => { front(); restFace = 'neutral'; setFace(x.dataset.face); act = null; asleep = false; clearTimeout(faceBack); faceBack = setTimeout(() => setFace('neutral'), 4000); });
+      b.querySelectorAll('[data-move]').forEach(x => x.onclick = () => { front(); asleep = x.dataset.move === 'sleep'; play(x.dataset.move); });
+      $('[data-quiet]', b).onclick = () => { update(s => { s.settings.toteQuietUntil = Date.now() + 3600e3; }, 'prefs'); hush(); close(); hideTote(); };
+      $('[data-off]', b).onclick = () => { update(s => { s.settings.tote = false; }, 'prefs'); close(); play('bow'); setTimeout(stopHelper, 1600); };
     },
-    onClose: () => wrap?.classList.remove('tote-show'),
+    onClose: () => { if (!wrap) return; if (wrap.classList.contains('tote-show')) { wrap.classList.remove('tote-show'); goHome(); } if (wantsHidden() && !guiding && bubble.hidden) setHidden(true, { save: false }); },
   });
 }
 let faceBack;
