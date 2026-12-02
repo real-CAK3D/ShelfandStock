@@ -276,6 +276,34 @@ function addGroceries(bag) {
   G.traverse(o => { if (o.isMesh) o.castShadow = true; });
 }
 
+// ---------------------------------------------------------------- the photo puppet
+// Tote's look: the real photo of the paper-bag character, cut into a body, two arms and two legs
+// (vendor/helper/puppet: WebP pieces + puppet.json with where each piece sits and where it pivots).
+// The pieces hang off their shoulder and hip, so the arms still wave and the legs still step.
+let puppet = false;
+async function buildPuppet() {
+  try {
+    const base = 'vendor/helper/puppet/', m = await (await fetch(base + 'puppet.json')).json(), f = m.figure;
+    const k = 1.75 / (f.y1 - f.y0), cx = (f.x0 + f.x1) / 2, cy = (f.y0 + f.y1) / 2;
+    const at = (px, py) => [(px - cx) * k, -(py - cy) * k];
+    const load = new T.TextureLoader(), tex = {};
+    await Promise.all(Object.entries(m.parts).map(async ([n, p]) => { const tx = await load.loadAsync(base + p.file); tx.colorSpace = T.SRGBColorSpace; tex[n] = tx; }));
+    const bag = new T.Group();
+    const piece = (n, z) => {
+      const p = m.parts[n], mesh = new T.Mesh(new T.PlaneGeometry(p.w * k, p.h * k), new T.MeshBasicMaterial({ map: tex[n], transparent: true, alphaTest: .04, side: T.DoubleSide }));
+      const [mx, my] = at(p.x + p.w / 2, p.y + p.h / 2);
+      if (n === 'body') { mesh.position.set(mx, my, z); bag.add(mesh); return mesh; }
+      const [px, py] = at(p.pivot[0], p.pivot[1]), g = new T.Group(); g.position.set(px, py, z);
+      mesh.position.set(mx - px, my - py, 0); g.add(mesh); bag.add(g); return g;
+    };
+    footL = piece('legL', -.02); footR = piece('legR', -.02); body = piece('body', 0); armL = piece('armL', .02); armR = piece('armR', .02);
+    const fc = m.face, [fx, fy] = at(fc.x, fc.y);
+    addFace(bag, .03, fy, fc.w * k); face.position.x = fx;
+    shadowY = -.875 - .01; puppet = true;
+    return bag;
+  } catch (e) { console.warn('Tote: no photo puppet', e); return null; }
+}
+
 function addFace(parent, z = .345, y = .03, w = .9) {
   const c = document.createElement('canvas'); c.width = W; c.height = H; faceCtx = c.getContext('2d');
   faceTex = new T.CanvasTexture(c); faceTex.colorSpace = T.SRGBColorSpace; faceTex.anisotropy = 4;
@@ -452,7 +480,10 @@ function frame(now) {
     if (actT >= act.dur) { if (act.loop) { actT = 0; fired = new Set(); } else { act = null; setFace(restFace); } }
   }
   rig.position.set(P.x, P.y, 0); rig.rotation.set(P.rx, P.ry, P.rz); rig.scale.set(P.sx, P.sy, P.sx);
-  if (armL) { armL.rotation.z = -P.aL; armR.rotation.z = -P.aR; footL.rotation.x = -P.fL; footR.rotation.x = -P.fR; footL.position.y = -.58 + P.fL * .1; footR.position.y = -.58 + P.fR * .1; }
+  if (puppet) {
+    // the photo's arms rest bent across the front, so they swing less far than the drawn ones did
+    armL.rotation.z = -(P.aL - .25) * .65; armR.rotation.z = -(P.aR + .25) * .65; footL.rotation.z = P.fL * .5; footR.rotation.z = -P.fR * .5;
+  } else if (armL) { armL.rotation.z = -P.aL; armR.rotation.z = -P.aR; footL.rotation.x = -P.fL; footR.rotation.x = -P.fR; footL.position.y = -.58 + P.fL * .1; footR.position.y = -.58 + P.fR * .1; }
   shadow.scale.setScalar(1 - Math.min(.6, P.y * .5)); shadow.material.opacity = .28 - Math.min(.2, P.y * .15);
   stepFx(dt);
   if (fs.dirty) drawFace();
@@ -501,13 +532,13 @@ export async function startHelper() {
   renderer.setSize(cvs.clientWidth || 120, cvs.clientHeight || 140, false);
   renderer.shadowMap.enabled = true; renderer.outputColorSpace = T.SRGBColorSpace;
   scene = new T.Scene();
-  camera = new T.PerspectiveCamera(30, (cvs.clientWidth || 120) / (cvs.clientHeight || 140), .1, 50); camera.position.set(0, .5, 5.6); camera.lookAt(0, .12, 0);
+  camera = new T.PerspectiveCamera(30, (cvs.clientWidth || 120) / (cvs.clientHeight || 140), .1, 50); camera.position.set(0, .25, 5.6); camera.lookAt(0, 0, 0);
   scene.add(new T.HemisphereLight(0xfff6e6, 0x7a5636, 2.3));
   const sun = new T.DirectionalLight(0xffffff, 2.1); sun.position.set(2, 4, 3); scene.add(sun);
   shadow = new T.Mesh(new T.CircleGeometry(.62, 32), new T.MeshBasicMaterial({ color: 0x2a1708, transparent: true, opacity: .28, depthWrite: false }));
   shadow.rotation.x = -Math.PI / 2; shadow.position.y = -.86; shadow.scale.set(1, 1, 1); scene.add(shadow);
-  rig = new T.Group(); const bag = buildBag(); rig.add(bag); scene.add(rig);
-  addFace(bag);
+  rig = new T.Group(); let bag = await buildPuppet(); if (!bag) { bag = buildBag(); addFace(bag); } rig.add(bag); scene.add(rig);
+  shadow.position.y = shadowY;
   // keep the drawing sharp if the corner it sits in changes size
   new ResizeObserver(() => { const w = cvs.clientWidth, h = cvs.clientHeight; if (!w || !h) return; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }).observe(cvs);
   alive = true;
