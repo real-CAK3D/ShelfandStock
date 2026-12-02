@@ -8,8 +8,8 @@ import { iso } from './data/holidays.js';
 
 const KEY = 'shelfstock.state';
 const OLD_KEY = 'larder.state'; // before the rename to Shelf & Stock
-const VERSION = 15;
-export const APP_VERSION = '1.14.1'; // shown in Settings; android/app/build.gradle's versionName matches it
+const VERSION = 16;
+export const APP_VERSION = '1.15.0'; // shown in Settings; android/app/build.gradle's versionName matches it
 
 // Who is signed in on this phone (see services/people.js); read directly to avoid an import cycle.
 export const who = () => { try { return localStorage.getItem('shelfstock.session'); } catch { return null; } };
@@ -29,6 +29,8 @@ function blank() {
 }
 
 const MIGRATIONS = {
+  // v15 → v16: Clyde's grooming spot (shampoo, Bag Balm, brushes) next to his bone
+  16: s => { for (const z of DEFAULT_ZONES.filter(z => z.kind === 'pet')) if (!s.zones.some(x => x.id === z.id)) s.zones.push(structuredClone(z)); },
   15: s => { s.subs ||= []; },
   // v13 → v14: the whole house. The bathroom, basement racks, garage walls and the shed's stacked boxes are
   // added after the kitchen's places (nothing already there is touched), plus storage boxes and approvals.

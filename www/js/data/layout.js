@@ -94,6 +94,9 @@ export const DEFAULT_ZONES = [
   { id: 'clyde-treats', name: "Clyde's Treats", short: 'Treats', kind: 'pet', slot: 'clyde-treats', sections: [
     { id: 'cl-treats', name: 'Treats & Bones' },
   ] },
+  { id: 'clyde-care', name: "Clyde's Grooming", short: 'Grooming', kind: 'pet', slot: 'clyde-care', sections: [
+    { id: 'cl-care', name: 'Shampoo, Balm & Brushes' },
+  ] },
   // ---- laundry nook right of the island: two cedar shelves over a counter on the washer & dryer ----
   { id: 'laundry-top', name: 'Laundry · Top Shelf', short: 'Top Shelf', kind: 'other', slot: 'laundry-top', sections: [{ id: 'ln-top', name: 'Top Shelf' }] },
   { id: 'laundry-mid', name: 'Laundry · Lower Shelf', short: 'Lower Shelf', kind: 'other', slot: 'laundry-mid', sections: [{ id: 'ln-mid', name: 'Lower Shelf' }] },
@@ -201,7 +204,8 @@ export function suggestSection(food, zones, hint) {
     food = { cat: hint.cat, id: String(hint.name || '').toLowerCase().replace(/[^a-z0-9]+/g, '-'), zone: COLD_CATS.includes(hint.cat) ? 'fridge' : hint.cat === 'frozen' ? 'freezer' : 'cabinet' };
   }
   const { cat, zone, id } = food;
-  if (cat === 'pet') return /treat|bone|chew|ear|bully|stick/.test(id) ? pick('cl-treats') : pick('cl-bag');
+  if (cat === 'pet') return /shampoo|balm|brush|comb|wipe|groom|flea|tick|nail|conditioner|paw/.test(id) ? pick('cl-care', 'cl-bag')
+    : /treat|bone|chew|ear|bully|stick/.test(id) ? pick('cl-treats') : pick('cl-bag');
   if (zone === 'holiday') {
     if (/napkin|candle|punch/.test(id)) return pick('ho-party');
     if (/cookie|cake/.test(id)) return pick('ho-xmas');

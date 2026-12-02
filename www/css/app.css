@@ -817,6 +817,7 @@ img.emo { width: 1.18em; height: 1.18em; vertical-align: -0.22em; object-fit: co
 /* Clyde: the bone lies flat, his name at the far end of the mat */
 .pet-bone { transform: none; font-size: 18px; }
 .pet-bone .bone { display: inline-block; transform: rotate(45deg); }
+.pet-care .bone { transform: none; }
 .d-clyde-mat span { right: 6px; left: auto; top: 50%; transform: translateY(-50%); font-size: 8px; }
 
 /* the laundry nook: cedar plank walls, wraparound shelves, a white counter on the washer & dryer */

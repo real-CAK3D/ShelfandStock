@@ -72,10 +72,11 @@ const KITCHEN = [
     D('island-top', 66, 63, 33, 5), Z('island', 68, 68, 29, 20, { finish: 'espresso' }),
     D('floor', 0, 88, 100, 12),
     // Clyde's spot, all the way right on the floor: water, food, the bone lying flat, then his name
-    D('clyde-mat', 46, 90, 52, 9, '<span>CLYDE</span>'),
-    D('water-bowl', 48, 91.5, 10, 5.5, '<i></i>'),
-    Z('clyde', 60, 90.8, 11, 6.5, { type: 'bowl' }),
-    Z('clyde-treats', 73, 91.3, 11, 5.5, { type: 'bone' }),
+    D('clyde-mat', 34, 90, 64, 9, '<span>CLYDE</span>'),
+    D('water-bowl', 36, 91.5, 10, 5.5, '<i></i>'),
+    Z('clyde', 48, 90.8, 11, 6.5, { type: 'bowl' }),
+    Z('clyde-treats', 61, 91.3, 11, 5.5, { type: 'bone' }),
+    Z('clyde-care', 74, 91, 9, 6, { type: 'care' }),
   ] },
   // the laundry nook right of the island: cedar walls, two wraparound shelves, a counter on the washer & dryer
   { id: 'laundry', label: '🧺 Laundry', parts: [
@@ -215,6 +216,7 @@ function part(p) {
     case 'enamel-drawer': doors = `<button class="door drawer enamel" ${aria}><span class="label">${label}</span></button>`; break;
     case 'drawer': doors = `<button class="door drawer oak" ${aria}><span class="knob c"></span></button>`; break;
     case 'bowl': return `<button class="pos pet-bowl" data-zone="${id}" style="${pct(p.box)}" ${aria}><span class="kibble"></span>${badge(id)}</button>`;
+    case 'care': return `<button class="pos pet-bone pet-care" data-zone="${id}" style="${pct(p.box)}" ${aria}><span class="bone">🧴</span>${badge(id)}</button>`;
     case 'bone': return `<button class="pos pet-bone" data-zone="${id}" style="${pct(p.box)}" ${aria}><span class="bone">🦴</span>${badge(id)}</button>`;
     case 'mirror': doors = `<button class="door mirror ${right ? 'right' : ''}" ${aria}><span class="label">${label}</span></button>`; break;
     case 'towels': { const its = itemsIn(id); return `<button class="pos towel-zone" data-zone="${id}" style="${pct(p.box)}" ${aria}><span class="t-ring"></span><span class="t-cloth">${its.slice(0, 3).map(i => i.emoji).join('') || '🧺'}</span>${badge(id)}</button>`; }

@@ -319,6 +319,9 @@ const ROWS = [
   ['Pig Ears', '🐷', 'pet', 'pet', 0, 0, 540, 'bag', 'pig ear,pig ears dog chew,natural pig ears,pork ears'],
   ['Bully Sticks', '🦴', 'pet', 'pet', 0, 0, 730, 'bag', 'bully stick,pizzle sticks'],
   ['Dog Chews', '🦴', 'pet', 'pet', 0, 0, 540, 'bag', 'dog chew,natural dog chew,all american dog chews,dental chew,yak chew,antler chew'],
+  ['Dog Shampoo', '🧴', 'pet', 'pet', 0, 0, 1095, 'bottle', 'dog shampoo,pet shampoo,oatmeal shampoo,dog conditioner'],
+  ['Paw Balm', '🐾', 'pet', 'pet', 0, 0, 1095, 'tin', 'bag balm,paw balm,paw wax,mushers secret,nose balm'],
+  ['Dog Brush', '🪮', 'pet', 'pet', 0, 0, 0, 'ea', 'dog brush,slicker brush,deshedding tool,furminator,dog comb'],
   // Household
   ['Aluminum Foil', '🧻', 'household', C, 0, 0, 0, 'roll', 'foil,tin foil'],
   ['Plastic Wrap', '🧻', 'household', C, 0, 0, 0, 'roll', 'cling wrap,saran wrap'],
