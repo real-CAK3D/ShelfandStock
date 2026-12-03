@@ -122,7 +122,8 @@ public class MainActivity extends Activity {
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
                 Uri u = req.getUrl();
                 if ("appassets.androidplatform.net".equals(u.getHost())) return false;
-                try { startActivity(new Intent(Intent.ACTION_VIEW, u)); } catch (ActivityNotFoundException ignored) { }
+                // same browser tab every time, so a site's sign-in and loading screen aren't replayed for each link
+                try { startActivity(new Intent(Intent.ACTION_VIEW, u).putExtra(android.provider.Browser.EXTRA_APPLICATION_ID, getPackageName())); } catch (ActivityNotFoundException ignored) { }
                 return true;
             }
         });

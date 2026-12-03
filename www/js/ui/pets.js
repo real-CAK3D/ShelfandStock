@@ -10,6 +10,14 @@ const inSec = id => state.items.filter(i => i.sectionId === id && Number(i.qty) 
 const MPI = 'https://mypetid.vercel.app';
 const MPI_PAGES = [['🐶 Profile', '/dashboard/pet/'], ['💊 Medical & medicines', '/dashboard/pet/medical/'], ['🩺 Vet appointments', '/dashboard/pet/appointments/'], ['🍽️ Feeding & schedule', '/dashboard/diet/'], ['🦮 Walks', '/dashboard/walks/']];
 const okLink = u => /^https:\/\/[^\s"'<>`]+$/i.test(u || '');
+// what people paste: a full link, one without the https://, or just the tag number
+export function cleanLink(text) {
+  let u = String(text || '').trim();
+  if (/^MPID-\d+$/i.test(u)) u = `${MPI}/public/${u.toUpperCase()}`;
+  else if (/^http:\/\//i.test(u)) u = 'https://' + u.slice(7);
+  else if (u && !/^[a-z][a-z0-9+.-]*:/i.test(u)) u = 'https://' + u;
+  return okLink(u) && u.length <= 300 && /^https:\/\/[^\/?#]+\.[a-z]{2,}([\/?#:]|$)/i.test(u) ? u : '';
+}
 const newId = () => 'med' + Math.random().toString(36).slice(2, 9);
 
 export function petSheet(petId = 'clyde') {
@@ -19,7 +27,7 @@ export function petSheet(petId = 'clyde') {
     onMount: b => draw($('[data-pet]', b)),
   });
 
-  function draw(host) {
+  function draw(host, relink = false) {
     const pet = structuredClone(petById(petId)), food = petFood(pet), alerts = petAlerts(pet);
     const wet = state.items.filter(i => i.sectionId === 'cl-bag' && i.foodId === 'dog-food' && i.unit !== 'bag' && Number(i.qty) > 0);
     const counts = [['🦴 Treats', inSec('cl-treats')], ['🧴 Grooming', inSec('cl-care')], ['🥫 Wet food', wet]];
@@ -27,9 +35,13 @@ export function petSheet(petId = 'clyde') {
       ${alerts.length ? `<div class="where-banner" style="margin-bottom:12px">🐾 <span class="grow">${alerts.map(a => `<b>${esc(a.text)}</b>`).join('<br>')}</span></div>` : ''}
 
       <div class="group-h">MyPetID<span class="line"></span></div>
-      <p class="small muted" style="margin:0 0 6px">${esc(pet.name)}'s full records live in MyPetID (sign in there once on this phone).</p>
-      <div class="row wrap" style="gap:6px;margin-bottom:6px">${MPI_PAGES.map(([l, path]) => `<a class="chip" href="${attr(MPI + path)}" target="_blank" rel="noopener">${l} ↗</a>`).join('')}${okLink(pet.mypetid) ? `<a class="chip" href="${attr(pet.mypetid)}" target="_blank" rel="noopener">🏷️ His tag profile ↗</a>` : ''}</div>
-      <label class="field"><span>His MyPetID profile link (optional, from MyPetID → Public)</span><input class="input" type="url" data-mpi value="${attr(pet.mypetid || '')}" placeholder="${attr(MPI)}/pet/?tag=…"></label>
+      <p class="small muted" style="margin:0 0 6px">${esc(pet.name)}'s full records live in MyPetID. Sign in there once and these open right to each page.</p>
+      <a class="btn btn-ghost btn-sm" style="margin-bottom:8px" href="${attr(MPI)}/dashboard/" target="mypetid">🔑 Sign in to MyPetID ↗</a>
+      <div class="row wrap" style="gap:6px;margin-bottom:6px">${MPI_PAGES.map(([l, path]) => `<a class="chip" href="${attr(MPI + path)}" target="mypetid">${l} ↗</a>`).join('')}</div>
+      ${okLink(pet.mypetid) && !relink
+        ? `<div class="irow" style="padding:8px 10px"><span class="t"><b>✅ Profile linked</b><small style="overflow-wrap:anywhere">${esc(pet.mypetid.replace(/^https:\/\//, ''))}</small></span><a class="btn btn-brass btn-sm" href="${attr(pet.mypetid)}" target="_blank" rel="noopener">Open ↗</a><button class="btn btn-ghost btn-sm" data-relink>Change</button></div>`
+        : `<label class="field" style="margin-bottom:6px"><span>Link his profile (copy it from MyPetID → Public page)</span><input class="input" type="url" inputmode="url" autocapitalize="off" data-mpi value="${attr(pet.mypetid || '')}" placeholder="Paste the link or tag number"></label>
+      <div class="row" style="gap:6px;margin-bottom:10px"><button class="btn btn-brass grow" data-link>🔗 Link profile</button>${pet.mypetid ? '<button class="btn btn-ghost" data-unlink>Unlink</button>' : ''}</div>`}
 
       <div class="group-h">Food<span class="line"></span></div>
       <div class="kv">
@@ -61,11 +73,21 @@ export function petSheet(petId = 'clyde') {
       p.bagLbs ||= {}; host.querySelectorAll('[data-lbs]').forEach(i => { const n = Number(i.value); if (n > 0) p.bagLbs[i.dataset.lbs] = n; else delete p.bagLbs[i.dataset.lbs]; });
       p.vet = { ...(p.vet || {}) }; host.querySelectorAll('[data-vet]').forEach(i => p.vet[i.dataset.vet] = i.value.trim().slice(0, 80));
       p.notes = $('[data-notes]', host).value.trim().slice(0, 500);
-      const link = $('[data-mpi]', host).value.trim(); p.mypetid = okLink(link) ? link.slice(0, 300) : '';
       return p;
     };
-    host.querySelectorAll('[data-cd]').forEach(b => b.onclick = () => { const i = $('[data-cups]', host); i.value = Math.max(0, Math.round(((Number(i.value) || 0) + Number(b.dataset.cd)) * 100) / 100); haptic(); });
-    $('[data-save]', host).onclick = () => { savePet(read()); haptic(15); toast(`Saved ${petById(petId).name}'s page`, { icon: '🐕' }); draw(host); };
+    host.querySelectorAll('[data-cd]').forEach(b => b.onclick = () => { const i = $('[data-cups]', host); i.value = Math.max(0, Math.round(((Number(i.value) || 0) + Number(b.dataset.cd)) * 100) / 100); savePet(read()); haptic(); });
+    const setLink = link => { savePet({ ...read(), mypetid: link }); haptic(15); draw(host); };
+    const linkNow = () => {
+      const link = cleanLink($('[data-mpi]', host).value);
+      if (!link) return toast('That doesn’t look like a MyPetID link. Nothing was saved.', { icon: '🔗' });
+      setLink(link); toast('Profile linked and saved', { icon: '✅' });
+    };
+    const lb = $('[data-link]', host); if (lb) { lb.onclick = linkNow; $('[data-mpi]', host).onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); linkNow(); } }; }
+    const rb = $('[data-relink]', host); if (rb) rb.onclick = () => { savePet(read()); draw(host, true); $('[data-mpi]', host).focus(); };
+    const ub = $('[data-unlink]', host); if (ub) ub.onclick = () => { setLink(''); toast('Profile unlinked', { icon: '🔗' }); };
+    // everything else on the page saves as you finish each box, so leaving without Save loses nothing
+    host.onchange = e => { if (e.target.matches('[data-cups],[data-lbs],[data-vet],[data-notes]')) savePet(read()); };
+    $('[data-save]', host).onclick = () => { const typed = $('[data-mpi]', host)?.value.trim(); if (typed) { const link = cleanLink(typed); if (!link) return toast('That doesn’t look like a MyPetID link. Fix it or clear it.', { icon: '🔗' }); savePet({ ...read(), mypetid: link }); } savePet(read()); haptic(15); toast(`Saved ${petById(petId).name}'s page`, { icon: '🐕' }); draw(host); };
     $('[data-addmed]', host).onclick = () => {
       const name = $('[data-medname]', host).value.trim().slice(0, 60), every = Math.max(1, Math.min(400, Number($('[data-medevery]', host).value) || 30));
       if (!name) return toast('Name the dose first', { icon: '💊' });
