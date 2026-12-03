@@ -8,8 +8,8 @@ import { iso } from './data/holidays.js';
 
 const KEY = 'shelfstock.state';
 const OLD_KEY = 'larder.state'; // before the rename to Shelf & Stock
-const VERSION = 17;
-export const APP_VERSION = '1.19.1'; // shown in Settings; android/app/build.gradle's versionName matches it
+const VERSION = 18;
+export const APP_VERSION = '1.20.0'; // shown in Settings; android/app/build.gradle's versionName matches it
 
 // Who is signed in on this phone (see services/people.js); read directly to avoid an import cycle.
 export const who = () => { try { return localStorage.getItem('shelfstock.session'); } catch { return null; } };
@@ -26,12 +26,14 @@ function blank() {
   return {
     v: VERSION,
     zones: structuredClone(DEFAULT_ZONES),
-    items: [], shopping: [], events: [], recipes: [], favorites: [], history: [], members: [], trips: [], stores: [], prices: [], barcodes: [], boxes: shedBoxes(), approvals: [], subs: [], pets: [structuredClone(PET_DEFAULT)],
+    items: [], shopping: [], events: [], recipes: [], favorites: [], history: [], members: [], trips: [], stores: [], prices: [], barcodes: [], boxes: shedBoxes(), approvals: [], subs: [], pace: [], pets: [structuredClone(PET_DEFAULT)],
     settings: { onboarded: false, household: 2, tourDone: false, wood: 'walnut', cabinets: 'painted', season: 'auto', stapleIds: ['salt', 'black-pepper', 'vegetable-oil', 'olive-oil'], expiryWarnDays: 3, haptics: true },
   };
 }
 
 const MIGRATIONS = {
+  // v17 → v18: how fast each food goes, and the weeks the house skips it
+  18: s => { s.pace ||= []; },
   // v16 → v17: Clyde's own page (how much he eats, his doses, the vet)
   17: s => { s.pets ||= []; if (!s.pets.some(p => p.id === 'clyde')) s.pets.push(structuredClone(PET_DEFAULT)); },
   // v15 → v16: Clyde's grooming spot (shampoo, Bag Balm, brushes) next to his bone
@@ -161,6 +163,12 @@ export function sanitize(s) {
     p.meds = (Array.isArray(p.meds) ? p.meds : []).map(m => ({ id: String(m.id).slice(0, 20), name: String(m.name ?? '').slice(0, 60), everyDays: Math.max(1, Number(m.everyDays) || 30), last: /^\d{4}-\d\d-\d\d$/.test(m.last) ? m.last : '' }));
     p.bagLbs = Object.fromEntries(Object.entries(p.bagLbs || {}).filter(([, v]) => Number(v) > 0).map(([k, v]) => [k, Number(v)]));
   }
+  // pace: plain words, numbers and dates only
+  const day = d => /^\d{4}-\d\d-\d\d$/.test(d) ? d : '';
+  if (s.pace) s.pace = (Array.isArray(s.pace) ? s.pace : []).filter(p => p?.id).map(p => ({
+    id: String(p.id).slice(0, 80), name: String(p.name ?? '').slice(0, 60), unit: String(p.unit ?? '').slice(0, 20), days: Number(p.days) > 0 ? Math.min(3650, Math.round(Number(p.days) * 10) / 10) : null,
+    pauses: (Array.isArray(p.pauses) ? p.pauses : []).filter(x => day(x?.from)).slice(-40).map(x => ({ id: String(x.id ?? '').slice(0, 24), from: day(x.from), to: day(x.to), why: String(x.why ?? '').slice(0, 60) })),
+  }));
   for (const b of s.boxes || []) { b.code = String(b.code ?? '').slice(0, 12); b.color = b.color ? cleanColor(b.color) : null; b.photo = photoId(b.photo); b.inside = photoId(b.inside); }
   return s;
 }
@@ -286,7 +294,7 @@ function itemStatusRaw(d) {
 
 // Compact duration: 5d, 3mo, 2yr (long=true → "5 days", "3 months", "2 years")
 export function span(d, long = false) {
-  if (d < 60) return long ? `${d} days` : `${d}d`;
+  if (d < 60) return long ? `${d} day${d === 1 ? '' : 's'}` : `${d}d`;
   if (d < 365) return long ? `${Math.round(d / 30)} months` : `${Math.round(d / 30)}mo`;
   const y = Math.round(d / 36.5) / 10;
   return long ? `${y} year${y === 1 ? '' : 's'}` : `${y}yr`;
@@ -300,20 +308,100 @@ export function reorderDue(it) {
   const every = Number(it.reorderDays);
   if (!every) return false;
   const from = [it.checkedOn, it.added, ...(it.batches || []).map(b => b.added)].filter(Boolean).sort().at(-1);
-  return !!from && daysBetween(from, today()) >= every;
+  return !!from && daysBetween(from, today()) - pausedDays(it, from, today()) >= every;
 }
 // only the first spot of a thing speaks for it, so 3 spots don't put it on the list 3 times
-export const needsBuying = it => isLead(it) && (isLow(it) || !!it.buySoon || reorderDue(it));
-export const buyLabel = it => !isLead(it) ? '' : groupQty(it) === 0 ? 'Out' : it.buySoon ? 'Buy soon' : isLow(it) ? 'Low' : reorderDue(it) ? 'Check it' : '';
+export const needsBuying = it => isLead(it) && (!!it.buySoon || (!isPaused(it) && (isLow(it) || reorderDue(it))));
+export const buyLabel = it => !isLead(it) ? '' : groupQty(it) === 0 ? 'Out' : it.buySoon ? 'Buy soon' : isPaused(it) ? '' : isLow(it) ? 'Low' : reorderDue(it) ? 'Check it' : '';
 
 // ---------- how fast things go ----------
 // From the house's own history: how much of this thing was used over the last 90 days, per day.
 // Needs at least two uses a few days apart before it guesses.
+// Pauses: weeks the house isn't having something. Those days don't count, so nothing gets nagged about and
+// the pace isn't thrown off. An override says how long one lasts here, in place of what was learned.
+export const paceKey = x => x.foodId || String(x.name || '').trim().toLowerCase();
+export const paceOf = x => (state.pace || []).find(p => p.id === paceKey(x)) || null;
+export const isPaused = (x, on = today()) => !!paceOf(x)?.pauses.some(p => p.from <= on && (!p.to || p.to >= on));
+// last day of the pause it's in now: '' = until you say, null = not paused
+export function pausedUntil(x) {
+  if (!isPaused(x)) return null;
+  let d = today();
+  for (let n = 0; n < 400; n++) { const p = paceOf(x).pauses.filter(p => p.from <= d && (!p.to || p.to >= d)); if (p.some(q => !q.to)) return ''; d = p.map(q => q.to).sort().at(-1); if (!isPaused(x, addDays(d, 1))) return d; d = addDays(d, 1); }
+  return d;
+}
+// how many days from `from` up to (not counting) `to` were skipped
+export function pausedDays(x, from, to) {
+  const ps = paceOf(x)?.pauses; if (!ps?.length || !(from < to)) return 0;
+  let n = 0;
+  for (let d = daysBetween(from, to) > 400 ? addDays(to, -400) : from; d < to; d = addDays(d, 1)) if (ps.some(p => p.from <= d && (!p.to || p.to >= d))) n++;
+  return n;
+}
+export function editPace(x, fn) {
+  update(s => {
+    s.pace ||= []; const id = paceKey(x);
+    let p = s.pace.find(y => y.id === id);
+    if (!p) { p = { id, name: x.name, unit: '', days: null, pauses: [] }; s.pace.push(p); }
+    fn(p);
+  }, 'pace');
+}
+export const addPause = (x, from, to, why = '') => editPace(x, p => p.pauses.push({ id: uid(), from, to: to || '', why }));
+// back to normal from today: a pause that started earlier ends yesterday
+export const endPause = x => editPace(x, p => { const t = today(), y = addDays(t, -1); p.pauses = p.pauses.filter(q => q.from < t || q.from > t).map(q => q.from < t && (!q.to || q.to >= t) ? { ...q, to: y } : q); });
+// one of these lasts this many days here (null = go by what's learned)
+export const setPace = (x, days, unit = x.unit) => editPace(x, p => { p.days = Number(days) > 0 ? Number(days) : null; p.unit = unit || ''; });
+const usedOf = (it, since = 0) => (state.history || []).filter(h => h.type === 'used' && !h.skip && h.ts >= since && (it.foodId ? h.foodId === it.foodId : (h.name || '').toLowerCase() === it.name.toLowerCase()) && (!h.unit || h.unit === it.unit));
+const paceOverride = it => { const p = paceOf(it); return p?.days && (!p.unit || p.unit === it.unit) ? p.days : null; };
+const paceQty = it => r2(state.items.filter(x => paceKey(x) === paceKey(it) && x.unit === it.unit).reduce((a, x) => a + (Number(x.qty) || 0), 0));
+const lastTouch = it => [it.checkedOn, it.added, ...(it.batches || []).map(b => b.added), ...usedOf(it).slice(-1).map(h => iso(new Date(h.ts)))].filter(Boolean).sort().at(-1) || today();
+// Everything known about how a thing goes: how long it's been here, how long one usually stays, how fast it's used
+export function usageInfo(it) {
+  const uses = usedOf(it), held = uses.filter(h => h.held != null), heldQ = held.reduce((a, h) => a + (Number(h.qty) || 0), 0);
+  const spots = groupOf(it).filter(x => Number(x.qty) > 0), adds = spots.flatMap(x => x.batches?.length ? x.batches.map(b => b.added) : [x.added]).filter(Boolean).sort();
+  const buys = [...new Set((state.history || []).filter(h => !h.skip && ['bought', 'added'].includes(h.type) && paceKey(h) === paceKey(it)).map(h => iso(new Date(h.ts))))].sort();
+  const override = paceOverride(it), rate = override ? 1 / override : useRate(it), month = uses.filter(h => h.ts >= Date.now() - 30 * 864e5);
+  return {
+    here: adds.length ? Math.max(0, daysBetween(adds[0], today())) : null, since: adds[0] || null,
+    stays: heldQ > 0 ? Math.round(held.reduce((a, h) => a + h.held * (Number(h.qty) || 0), 0) / heldQ) : null, staysN: held.length,
+    lastsEach: rate ? Math.round(10 / rate) / 10 : null, rate, override, runsOut: runsOutIn(it),
+    used30: r2(month.reduce((a, h) => a + (Number(h.qty) || 0), 0)), uses, lastUsed: uses.length ? iso(new Date(uses.at(-1).ts)) : null,
+    buyEvery: buys.length > 1 ? Math.round(daysBetween(buys[0], buys.at(-1)) / (buys.length - 1)) : null,
+    paused: isPaused(it), until: pausedUntil(it),
+  };
+}
+// fix one line of the usage log: a new amount, or leave it out altogether. Kept (marked) so every phone agrees.
+const histKey = h => `${h.ts}|${h.type}|${h.name}|${h.by}`;
+export function editUse(h, patch) { const k = histKey(h); update(s => { const x = s.history.find(y => histKey(y) === k); if (x) Object.assign(x, patch, { ed: Date.now() }); }, 'usage-edit'); }
+// when it came into the house
+export function setAdded(id, date) { update(s => { const it = s.items.find(x => x.id === id); if (!it || !date) return; if (it.batches?.length) it.batches.reduce((a, b) => (a.added || '9') <= (b.added || '9') ? a : b).added = date; else it.added = date; }, 'item-added'); }
+
+// Do something to the house in a way that can be taken back: only the records it touched are put back, and only
+// if nobody has changed them since.
+export function transact(fn) {
+  const KS = ['items', 'shopping', 'pace'], snap = () => Object.fromEntries(KS.map(k => [k, new Map((state[k] || []).map(x => [x.id, JSON.stringify(x)]))]));
+  const before = snap(), hist = new Set(state.history.map(histKey)), out = fn(), after = snap();
+  const mine = new Set(state.history.map(histKey).filter(k => !hist.has(k)));
+  return { out, undo() {
+    let ok = true;
+    update(s => {
+      for (const k of KS) {
+        const now = new Map((s[k] || []).map(x => [x.id, JSON.stringify(x)]));
+        for (const id of new Set([...before[k].keys(), ...after[k].keys()])) {
+          const b = before[k].get(id), a = after[k].get(id); if (a === b) continue;
+          if (now.get(id) !== a) { ok = false; continue; }
+          const i = s[k].findIndex(x => x.id === id);
+          if (b == null) s[k].splice(i, 1); else if (i >= 0) s[k][i] = JSON.parse(b); else s[k].push(JSON.parse(b));
+        }
+      }
+      for (const h of s.history) if (mine.has(histKey(h))) { h.skip = true; h.ed = Date.now(); }
+    }, 'undo');
+    return ok;
+  } };
+}
+
 export function useRate(it) {
-  const nm = it.name.toLowerCase(), since = Date.now() - 90 * 864e5;
-  const used = (state.history || []).filter(h => h.type === 'used' && h.ts >= since && (it.foodId ? h.foodId === it.foodId : (h.name || '').toLowerCase() === nm));
+  const used = usedOf(it, Date.now() - 90 * 864e5);
   if (used.length < 2) return null;
-  const span = (Date.now() - Math.min(...used.map(h => h.ts))) / 864e5;
+  const first = Math.min(...used.map(h => h.ts)), span = (Date.now() - first) / 864e5 - pausedDays(it, iso(new Date(first)), today());
   if (span < 3) return null;
   const total = used.reduce((a, h) => a + (Number(h.qty) || 0), 0);
   return total > 0 ? total / span : null;
@@ -321,8 +409,21 @@ export function useRate(it) {
 // days until it's gone at the house's pace (a pet's food goes by how much the pet eats)
 export function runsOutIn(it) {
   if (isPetFood(it)) { const f = petFood(); return f.days; }
-  const r = useRate(it), q = groupQty(it);
-  return r && q > 0 ? Math.max(0, Math.round(q / r)) : null;
+  const each = paceOverride(it), r = each ? null : useRate(it), q = paceQty(it);
+  if (!(q > 0) || (!each && !r)) return null;
+  // days of using it that are left, then walked over the calendar: days it's paused don't use any up
+  let left = each ? q * each - (d => daysBetween(d, today()) - pausedDays(it, d, today()))(lastTouch(it)) : q / r;
+  left = Math.max(0, Math.round(left));
+  if (!paceOf(it)?.pauses.length) return left;
+  let d = today(), n = 0;
+  for (; n < 1500; n++, d = addDays(d, 1)) { if (isPaused(it, d)) continue; if (left <= 0) return n; left--; }
+  return null; // paused until further notice
+}
+// the same for the whole food: a bag nearly done isn't a worry with a full can of it behind
+export function foodRunsOutIn(it) {
+  const seen = new Set(); let sum = 0;
+  for (const x of state.items.filter(x => paceKey(x) === paceKey(it) && Number(x.qty) > 0)) { if (seen.has(x.unit)) continue; seen.add(x.unit); const d = runsOutIn(x); if (d == null) return null; sum += d; }
+  return seen.size ? sum : null;
 }
 
 // ---------- pets ----------
@@ -426,10 +527,16 @@ function rememberBarcode(s, it) {
   if (s.barcodes.length > 2000) s.barcodes = s.barcodes.slice(-2000);
 }
 
+// how many days it had been in the house (the soonest-dated lots go first)
+function heldDays(it, qty = it.qty) {
+  let left = Number(qty) || 0, sum = 0, n = 0;
+  for (const b of it.batches?.length ? it.batches : [{ qty: it.qty, added: it.added }]) { const t = Math.min(Number(b.qty) || 0, left); if (t <= 0) continue; sum += t * Math.max(0, daysBetween(b.added || it.added || today(), today())); n += t; left -= t; }
+  return n > 0 ? Math.round(sum / n) : null;
+}
 export function removeItem(id, how = 'used') {
   update(s => {
     const it = s.items.find(x => x.id === id);
-    if (it) s.history.push({ ts: Date.now(), by: who(), type: how, name: it.name, foodId: it.foodId, qty: it.qty, cat: it.cat, last: how === 'used' });
+    if (it) s.history.push({ ts: Date.now(), by: who(), type: how, name: it.name, foodId: it.foodId, qty: it.qty, unit: it.unit, held: heldDays(it), cat: it.cat, last: how === 'used' });
     s.items = s.items.filter(x => x.id !== id);
   }, 'item-remove');
 }
@@ -594,6 +701,7 @@ export function adjustQty(id, delta) {
   update(s => {
     const it = s.items.find(x => x.id === id);
     if (!it) return;
+    const held = delta < 0 ? heldDays(it, -delta) : null;
     if (it.batches?.length) {
       // first-in-first-out: use the soonest-expiring batch first
       if (delta < 0) {
@@ -604,7 +712,7 @@ export function adjustQty(id, delta) {
       syncBatches(it);
       if (had && !it.batches && it.qty === 0) it.qty = 0;
     } else it.qty = Math.max(0, r2(Number(it.qty) + delta));
-    if (delta < 0) s.history.push({ ts: Date.now(), by: who(), type: 'used', name: it.name, foodId: it.foodId, qty: -delta, cat: it.cat, last: Number(it.qty) === 0 });
+    if (delta < 0) s.history.push({ ts: Date.now(), by: who(), type: 'used', name: it.name, foodId: it.foodId, qty: -delta, unit: it.unit, held, cat: it.cat, last: Number(it.qty) === 0 });
   }, 'item-qty');
 }
 
@@ -828,13 +936,14 @@ export function suggestions() {
   const seen = new Set();
   // what the kitchen knows about it (brand, kind, size) and where it's usually bought go along to the list
   const detail = key => { const it = state.items.find(i => (i.foodId || i.name.toLowerCase()) === key); return { brand: it?.brand || '', kind: it?.kind || '', size: it?.size || '', store: usualStore(it?.foodId || (FOOD_BY_ID[key] ? key : null), it?.name || key) }; };
-  const push = (key, s) => { if (onList.has(key) || seen.has(key)) return; seen.add(key); out.push({ ...detail(key), ...s }); };
+  // nothing the house is skipping right now gets suggested, unless you asked for it or a planned meal needs it
+  const push = (key, s, asked = false) => { if (onList.has(key) || seen.has(key) || (!asked && isPaused({ foodId: key }))) return; seen.add(key); out.push({ ...detail(key), ...s }); };
 
   for (const it of state.items) {
     // a thing kept in several spots speaks once, for all of them: none here but some in the laundry isn't "out"
     if (!isLead(it)) continue;
-    const key = it.foodId || it.name.toLowerCase(), gq = groupQty(it), soon = gq > 0 ? runsOutIn(it) : null;
-    if (it.buySoon) push(key, { name: it.name, foodId: it.foodId, emoji: it.emoji, unit: it.unit, qty: 1, reason: 'You marked this to buy soon', icon: '🔜' });
+    const key = it.foodId || it.name.toLowerCase(), gq = groupQty(it), soon = gq > 0 ? foodRunsOutIn(it) : null;
+    if (it.buySoon) push(key, { name: it.name, foodId: it.foodId, emoji: it.emoji, unit: it.unit, qty: 1, reason: 'You marked this to buy soon', icon: '🔜' }, true);
     else if (isLow(it)) push(key, { name: it.name, foodId: it.foodId, emoji: it.emoji, unit: it.unit, qty: Math.max(1, Number(it.minQty) * 2 - Number(it.qty)), reason: 'Running low', icon: '📉' });
     else if (gq === 0) push(key, { name: it.name, foodId: it.foodId, emoji: it.emoji, unit: it.unit, qty: 1, reason: 'Out of stock', icon: '🚫' });
     else if (reorderDue(it)) push(key, { name: it.name, foodId: it.foodId, itemId: it.id, emoji: it.emoji, unit: it.unit, qty: 1, reason: `Time to check: every ${it.reorderDays} days`, icon: '🔁', group: 'check' });
@@ -847,7 +956,7 @@ export function suggestions() {
       const r = recipeById(rid); if (!r) continue;
       for (const m of recipeMatch(r, ev.guests || r.servings).missing) {
         const key = m.food?.id || m.ing.name.toLowerCase();
-        push(key, { name: m.food?.name || m.ing.name, foodId: m.food?.id, emoji: m.food?.emoji || '🛒', unit: m.ing.unit, qty: m.short || m.need, reason: `${r.title} · ${fmtDate(ev.date)}`, icon: '📅' });
+        push(key, { name: m.food?.name || m.ing.name, foodId: m.food?.id, emoji: m.food?.emoji || '🛒', unit: m.ing.unit, qty: m.short || m.need, reason: `${r.title} · ${fmtDate(ev.date)}`, icon: '📅' }, true);
       }
     }
   }
@@ -860,7 +969,7 @@ export function suggestions() {
   }
   // Things you buy often but don't have
   const freq = {};
-  for (const h of state.history) if ((h.type === 'bought' || h.type === 'used') && h.foodId) freq[h.foodId] = (freq[h.foodId] || 0) + 1;
+  for (const h of state.history) if (!h.skip && (h.type === 'bought' || h.type === 'used') && h.foodId) freq[h.foodId] = (freq[h.foodId] || 0) + 1;
   const inStock = new Set(state.items.filter(i => Number(i.qty) > 0).map(i => i.foodId));
   Object.entries(freq).filter(([id, n]) => n >= 2 && !inStock.has(id)).sort((a, b) => b[1] - a[1]).slice(0, 6).forEach(([id]) => {
     const f = FOOD_BY_ID[id]; if (f) push(id, { name: f.name, foodId: id, emoji: f.emoji, unit: f.unit, qty: 1, reason: 'You usually keep this', icon: '🔁' });
@@ -928,7 +1037,7 @@ export const money = n => '$' + (Math.round(Number(n) * 100) / 100).toFixed(2);
 export function weekReport(weeksAgo = 0) {
   const now = new Date(); const start = new Date(now); start.setHours(0, 0, 0, 0); start.setDate(start.getDate() - start.getDay() - weeksAgo * 7);
   const end = new Date(start); end.setDate(end.getDate() + 7);
-  const inWeek = (state.history || []).filter(h => h.ts >= +start && h.ts < +end);
+  const inWeek = (state.history || []).filter(h => !h.skip && h.ts >= +start && h.ts < +end);
   const tossed = inWeek.filter(h => h.type === 'tossed');
   const value = h => { const pi = priceInfo(h.foodId, h.name); return pi.last ? pi.last.price : 0; };
   const spentByDay = Array(7).fill(0);

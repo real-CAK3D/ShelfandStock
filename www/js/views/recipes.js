@@ -144,6 +144,8 @@ async function runIdeas(root) {
   draw(root);
 }
 
+// recipes found elsewhere (Tote) that aren't in the book yet, so they can be opened
+export const keepOnline = list => list.forEach(r => onlineCache.set(r.id, r));
 async function resolve(id) {
   let r = recipeById(id) || onlineCache.get(id);
   if (r?.partial) { try { r = await mealById(r.idMeal); onlineCache.set(id, r); } catch { toast('Offline — can’t load that recipe'); return null; } }

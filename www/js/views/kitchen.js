@@ -14,7 +14,7 @@ import { activityHTML, tripBannerHTML, tripDetail, liveStripHTML } from '../ui/h
 import { weekCardHTML, reportSheet } from '../ui/report.js';
 import { recallMatches, recallSheet } from '../services/recalls.js';
 import { petSheet } from '../ui/pets.js';
-import { quickSheet } from '../ui/quick.js';
+import { talkSheet } from '../ui/talk.js';
 
 // ---------- the house: rooms, each with walls you swipe between ----------
 // Boxes are [left, top, width, height] in % of the wall. In the kitchen, swiping right from the stove wall
@@ -276,7 +276,7 @@ const here = HOUSE_ROOMS.find(h => h.id === place);
   root.innerHTML = `
     <div class="hero-greet"><h2>${greeting()} 👋</h2><p>${items.length ? `${items.length} things in your house · ${cookable} recipes you can make right now` : 'Your kitchen is empty — tap ＋ to stock it.'}</p></div>
 
-    <form class="quick-say" data-quick><input class="input" name="q" enterkeyhint="go" autocomplete="off" placeholder="What happened? “used the last of the milk”" aria-label="Tell it what happened"><button class="btn btn-brass btn-sm" aria-label="Go">${icon('next')}</button></form>
+    <form class="quick-say" data-quick><input class="input" name="q" enterkeyhint="go" autocomplete="off" placeholder="Tell Tote: “ate 2 eggs, need bread”" aria-label="Tell Tote what happened"><button class="btn btn-brass btn-sm" aria-label="Go">${icon('next')}</button></form>
     ${tripBannerHTML()}
     ${(() => { const m = recallMatches(); return m.length ? `<button class="recall-banner" data-recalls>🛡️ <span><b>${m.length} possible recall${m.length > 1 ? 's' : ''}</b> for something in your house. Tap to check the label.</span></button>` : ''; })()}
     <div data-live>${liveStripHTML()}</div>
@@ -338,7 +338,7 @@ const here = HOUSE_ROOMS.find(h => h.id === place);
       }, 60);
     }, { passive: true });
   }
-  $('[data-quick]', root)?.addEventListener('submit', e => { e.preventDefault(); const q = e.target.q.value.trim(); if (!q) return; quickSheet(q); e.target.q.value = ''; e.target.q.blur(); });
+  $('[data-quick]', root)?.addEventListener('submit', e => { e.preventDefault(); const q = e.target.q.value.trim(); if (!q) return; talkSheet(q); e.target.q.value = ''; e.target.q.blur(); });
   root.onclick = e => {
     if (e.target.closest('[data-week]')) return reportSheet();
     if (e.target.closest('[data-recalls]')) return recallSheet();

@@ -6,7 +6,8 @@ import { esc, haptic } from './dom.js';
 export const HELP = [
   // header & navigation
   ['[data-act=help]', '❓ Help mode', 'You’re in it! Tap anything on screen to see what it does. Tap “Done” at the top when you’re finished.'],
-  ['.fab-quick, [data-quick]', '💬 What happened?', 'Type what you did in plain words, like “used the last of the milk, bought 3 cans of tuna”. I show you what I understood, you fix anything I got wrong, then tap Apply.'],
+  ['.fab-quick, [data-quick]', '💬 Tell Tote', 'Say it in plain words: “used the last of the milk, bought 3 cans of tuna, need eggs”, “we’re not drinking coffee this week”, or “what can I make with chicken?” The clear ones are done right away with Undo; I ask about the rest.'],
+  ['[data-a=pace]', '⏱️ Usage & time', 'How long it’s been in the house, how long one lasts you, and every use. Skip weeks you aren’t having it so nothing tells you to buy more, or fix the numbers.'],
   ['.chest[data-pet]', '🐕 Clyde’s page', 'How much Clyde eats (so I can tell you when his food runs out), his flea and heartworm doses with Given today, his vet, and links to his MyPetID records.'],
   ['[data-sweepdates]', '🗓️ Past their date', 'Everything past the date printed on its package, one at a time: still good (put a new date), used it up, or toss it.'],
   ['.live-strip', '🟢 Live', 'Who’s in the app right now and what they’re doing: adding to the list, editing the fridge, or at the store. Tap for the live panel. Needs Household sync.'],

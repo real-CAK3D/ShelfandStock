@@ -8,8 +8,8 @@ import { state, update, subscribe, upgradeShared } from '../store.js';
 const URL = 'https://rmshsswlodfvdffnlqdy.supabase.co/rest/v1/rpc/';
 const KEY = 'sb_publishable__aWybeZVozOcTHsjHq9jGg_HrQXqSpU'; // publishable (client-safe) key
 const LOCAL = 'shelfstock.sync';
-const SHARED = ['zones', 'pets', 'items', 'shopping', 'events', 'recipes', 'favorites', 'history', 'members', 'trips', 'stores', 'prices', 'barcodes', 'boxes', 'approvals', 'subs'];
-const MERGE = ['pets', 'items', 'shopping', 'events', 'recipes', 'members', 'trips', 'stores', 'prices', 'barcodes', 'boxes', 'approvals', 'subs'];
+const SHARED = ['zones', 'pets', 'items', 'shopping', 'events', 'recipes', 'favorites', 'history', 'members', 'trips', 'stores', 'prices', 'barcodes', 'boxes', 'approvals', 'subs', 'pace'];
+const MERGE = ['pace', 'pets', 'items', 'shopping', 'events', 'recipes', 'members', 'trips', 'stores', 'prices', 'barcodes', 'boxes', 'approvals', 'subs'];
 
 let info = load();
 const listeners = new Set();
@@ -41,6 +41,9 @@ const fpAll = s => fp(SHARED.map(k => s[k] ?? null));
 const snapshot = s => ({ all: fpAll(s), zones: fp(s.zones), favorites: fp(s.favorites), rec: Object.fromEntries(MERGE.map(k => [k, Object.fromEntries((s[k] || []).map(x => [x.id, fp(x)]))])) });
 const dirty = () => !!info.code && (!info.base || fpAll(state) !== info.base.all);
 
+// A phone on an older version sends nothing for lists it doesn't know yet: what's here stays.
+const upgrade = raw => { const r = upgradeShared(structuredClone(raw)); for (const k of MERGE) if (raw && raw[k] === undefined && state[k]) r[k] = structuredClone(state[k]); return r; };
+
 // Cloud copy + this phone's changes since `base`. Records edited here win; records added here are kept;
 // records deleted here go unless the other phone changed them meanwhile. History is combined.
 function merge(remote, base = {}) {
@@ -58,7 +61,7 @@ function merge(remote, base = {}) {
   if (fp(state.zones) !== base.zones) out.zones = state.zones;
   if (fp(state.favorites) !== base.favorites) out.favorites = state.favorites;
   const seen = new Map();
-  for (const h of [...(remote.history || []), ...(state.history || [])]) seen.set(`${h.ts}|${h.type}|${h.name}|${h.by}`, h);
+  for (const h of [...(remote.history || []), ...(state.history || [])]) { const k = `${h.ts}|${h.type}|${h.name}|${h.by}`, o = seen.get(k); if (!o || (h.ed || 0) >= (o.ed || 0)) seen.set(k, h); } // a corrected line wins over the uncorrected one
   out.history = [...seen.values()].sort((a, b) => (a.ts || 0) - (b.ts || 0));
   return out;
 }
@@ -67,7 +70,7 @@ function merge(remote, base = {}) {
 // `base` stays the raw cloud copy, so the upgrade counts as a change and gets sent back up.
 function applyRemote(raw, version) {
   info.base = snapshot(raw); info.version = version;
-  const remote = upgradeShared(structuredClone(raw));
+  const remote = upgrade(raw);
   update(s => { for (const k of SHARED) if (remote[k]) s[k] = remote[k]; }, 'sync');
   if (dirty()) schedule();
 }
@@ -114,7 +117,7 @@ export async function push() {
     let res = await rpc('shelfstock_push', { p_code: info.code, p_state: sent, p_base: info.version });
     if (!res.ok) {
       // Someone else changed the kitchen first: their copy plus everything changed here, then send that.
-      const merged = merge(upgradeShared(structuredClone(res.state)), info.base);
+      const merged = merge(upgrade(res.state), info.base);
       info.base = snapshot(res.state); info.version = res.version;
       update(s => { for (const k of SHARED) if (merged[k]) s[k] = merged[k]; }, 'sync');
       sent = payload();

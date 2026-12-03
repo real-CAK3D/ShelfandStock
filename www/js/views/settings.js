@@ -108,7 +108,7 @@ function storagePage() {
 }
 
 function body(s) {
-  const wasted = state.history.filter(h => h.type === 'tossed');
+  const wasted = state.history.filter(h => h.type === 'tossed' && !h.skip);
   const cooked = state.history.filter(h => h.type === 'cooked');
   switch (page) {
     case 'look': return `${head(PAGES.look, 'Settings')}

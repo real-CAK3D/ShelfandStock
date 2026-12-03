@@ -37,7 +37,7 @@ export function line(h) {
 }
 
 export function activityHTML(n = 8) {
-  const rows = (state.history || []).filter(h => h.by && (h.type !== 'used' || h.last) && ['requested', 'used', 'bought', 'tossed', 'cooked', 'trip', 'atstore'].includes(h.type))
+  const rows = (state.history || []).filter(h => h.by && !h.skip && (h.type !== 'used' || h.last) && ['requested', 'used', 'bought', 'tossed', 'cooked', 'trip', 'atstore'].includes(h.type))
     .slice(-60).reverse();
   // collapse bursts (e.g. "picked up" ×12 after one store run) into one line per person+type
   const out = [];

@@ -8,6 +8,7 @@
 import { state, subscribe, update } from '../store.js';
 import { openSheet, esc, haptic, $ } from './dom.js';
 import { actions } from '../router.js';
+import { talkSheet } from './talk.js';
 
 const V = 'vendor/three/';
 let T, renderer, scene, camera, rig, body, face, faceTex, faceCtx, armL, armR, footL, footR, shadow, glb = null, shadowY = -.74;
@@ -591,7 +592,9 @@ function duckBack() { setTimeout(() => { if (bubble.hidden && !guiding && popped
 
 // ---------------------------------------------------------------- what he says when you tap him
 const TIPS = [
-  ['Type what happened in the box up top, like “used the last of the milk”, and I’ll update the shelves.', 'point'],
+  ['Tell me what happened, like “used the last of the milk” or “need eggs”, and I’ll do it.', 'point'],
+  ['Not having coffee this week? Tell me, and I won’t say to buy any.', 'nod'],
+  ['Ask me what you can make with chicken, or with whatever’s here.', 'gobble'],
   ['Things kept in two places? Link them in the Sweat Shop so the list counts both.', 'think'],
   ['The Restock run tells you what to bring up from the laundry pantry.', 'march'],
   ['Tap a door in the kitchen picture to look inside that cabinet.', 'wave'],
@@ -601,15 +604,16 @@ const TIPS = [
   ['Dates are easier with the label walk: one package at a time.', 'nod'],
   ['Things past their date get their own sweep card on the home screen.', 'sniff'],
   ['I learn how fast you use things, and warn you a week before they run out.', 'think'],
-  ['Hold me down to ask me anything, or to see my faces and tricks.', 'bow'],
+  ['Tap me and pick Talk to me. Hold me down for my faces and tricks.', 'bow'],
 ];
-let lastTalk = 0, lastTip = -1;
+let lastTalk = 0, lastTip = -1, muted = false;
 function tip() { let i; do i = Math.floor(Math.random() * TIPS.length); while (i === lastTip && TIPS.length > 1); lastTip = i; say(TIPS[i][0], { move: TIPS[i][1], keep: false, urgent: true }); }
 function quickMenu(greet) {
-  say(greet || pick(['Hi! What can I do for you?', 'Need a hand?', 'What are we doing?']), { move: 'wave', urgent: true, ms: 9000, buttons: [
+  say(greet || pick(['Hi! What can I do for you?', 'Need a hand?', 'What did we use up?']), { move: 'wave', urgent: true, ms: 9000, buttons: [
+    { label: '💬 Talk to me', primary: true, run: () => talkSheet() },
     { label: '🧭 Show me around', run: () => screenTour() },
     { label: '❓ What’s this?', run: () => document.querySelector('[data-act=help]')?.click() },
-    { label: '💬 Ask me', run: () => menu(true) },
+    { label: '⚙️ More', run: () => menu() },
     { label: '💡 Tip', run: tip },
     { label: '🙈 Hide', run: hideTote },
   ] });
@@ -617,7 +621,7 @@ function quickMenu(greet) {
 
 // what happens in the house → how Tote takes it. Little things only show when he's out; important ones pop him out.
 function onChange(why) {
-  if (!alive || quiet() || guiding) return;
+  if (!alive || quiet() || guiding || muted) return;
   wakeUp(false);
   const h = state.history?.at(-1), fresh = h && Date.now() - (h.ts || 0) < 4000;
   if (why === 'item-qty' && fresh && h.type === 'used' && h.last) {
@@ -887,7 +891,11 @@ export async function startHelper() {
   const follow = e => { if (!alive || hidden) return; const w = wrap.getBoundingClientRect(); glance = [clamp((e.clientX - w.left - SZ.w / 2) / 260, -.8, .8), clamp((e.clientY - w.top - SZ.h / 2) / 300, -.6, .6)]; glanceT = .9; };
   addEventListener('pointerdown', e => { if (!wrap.contains(e.target)) { idleSince = Date.now(); follow(e); } }, { passive: true });
   subscribe(onChange);
-  window.__tote = { alive: () => alive, guide, explain, goHome, say, call: callTote, hide: hideTote, screenTour, turn: setFacing };
+  window.__tote = { alive: () => alive, guide, explain, goHome, say, call: callTote, hide: hideTote, screenTour, turn: setFacing,
+    // while you talk to him he stands in the conversation and reacts to it
+    hush, mute: v => { muted = v; }, react: (m, f, text) => { wakeUp(false); if (MOVES[m]) play(m, f ? { face: f } : {}); if (text) talkFor(text); },
+    front: p => { if (hidden) setHidden(false, { save: false }); wrap.classList.add('tote-show'); moveTo(p.x, p.y); },
+    back: () => { if (!wrap) return; wrap.classList.remove('tote-show'); goHome(); if (wantsHidden() && !guiding) setHidden(true, { save: false }); }, askHelp: ask, answerHelp: answer };
 
   // first time on a screen: offer to show you around it
   addEventListener('hashchange', () => setTimeout(() => {
@@ -921,7 +929,8 @@ export function stopHelper() { alive = false; cancelAnimationFrame(raf); rendere
 function menu(focusAsk = false) {
   openSheet({
     title: '🛍️ Tote',
-    html: `<label class="field" style="margin-top:0"><span>Ask me anything</span><input class="input" data-ask placeholder="e.g. how do I scan a receipt?" enterkeyhint="search" autocomplete="off"></label>
+    html: `<button class="btn btn-brass btn-block" data-talk style="margin-bottom:10px">💬 Talk to me</button>
+      <label class="field" style="margin-top:0"><span>How do I…</span><input class="input" data-ask placeholder="e.g. how do I scan a receipt?" enterkeyhint="search" autocomplete="off"></label>
       <div data-answers></div>
       <div class="row wrap" style="gap:8px;margin:10px 0 4px">
         <button class="btn btn-ghost grow" data-screen>🧭 Tour this screen</button>
@@ -953,6 +962,7 @@ function menu(focusAsk = false) {
       inp.addEventListener('input', () => { clearTimeout(t); t = setTimeout(run, 250); });
       inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); run(); } });
       if (focusAsk) setTimeout(() => inp.focus(), 350);
+      $('[data-talk]', b).onclick = () => { close(); setTimeout(() => talkSheet(), 320); };
       $('[data-screen]', b).onclick = () => { close(); setTimeout(screenTour, 350); };
       $('[data-fulltour]', b).onclick = () => { close(); setTimeout(() => actions.tour?.(), 350); };
       $('[data-hidetote]', b).onclick = () => { close(); hideTote(); };

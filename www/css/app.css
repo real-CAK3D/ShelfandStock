@@ -1121,4 +1121,20 @@ a.cart-walk, a.cart-walk:visited { text-decoration: none; color: var(--ink); }
 .tote-peek-hi { position: absolute; left: 50%; top: -18px; transform: translateX(-50%); font: 700 10px Inter, sans-serif; color: #fff4e2; background: #8a5a2b; padding: 2px 7px; border-radius: 8px; opacity: .92; white-space: nowrap; }
 @keyframes totePeek { 0%, 70%, 100% { transform: translateY(6px); } 78% { transform: translateY(-4px) rotate(-4deg); } 86% { transform: translateY(0) rotate(3deg); } }
 @keyframes toteIn { from { opacity: 0; transform: scale(.6) translateY(10px); } to { opacity: 1; transform: none; } }
+/* talking to Tote */
+.talk-sheet .sheet-body { display: flex; flex-direction: column; height: 78vh; overflow: hidden; }
+.talk-top { display: flex; gap: 10px; align-items: center; min-height: 132px; }
+.talk-hi { flex: 1; min-width: 0; } .talk-hi b { display: block; font: 600 18px/1.3 Fraunces, Georgia, serif; margin-bottom: 4px; } .talk-hi small { color: var(--ink-3); font-size: 13px; }
+.talk-spot { flex: 0 0 112px; height: 132px; }
+.talk-log { flex: 1 1 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 4px 0 10px; }
+.talk-me { align-self: flex-end; max-width: 84%; padding: 9px 13px; border-radius: 16px 16px 4px 16px; background: var(--brass, #c9a04e); color: #2a1708; font-weight: 600; overflow-wrap: anywhere; }
+.talk-bot { align-self: stretch; padding: 11px 13px; border-radius: 4px 16px 16px 16px; background: var(--paper-2); overflow-wrap: anywhere; animation: toteIn .25s both; }
+.talk-bot p { margin: 0 0 6px; } .talk-bot p:last-child { margin: 0; } .talk-bot .irow { margin-bottom: 5px; }
+.talk-acts { gap: 6px; margin-top: 8px; }
+.talk-rec { display: flex; gap: 6px; align-items: center; } .talk-rec .irow { flex: 1; min-width: 0; text-align: left; } .talk-rec .irow small { white-space: normal; }
+.talk-bot { flex: none; }
+.talk-eg { margin: 0 0 8px; flex-wrap: wrap; }
+@media (max-height: 520px) { .talk-top { display: none; } } .talk-eg[hidden] { display: none; }
+.talk-form { display: flex; gap: 8px; padding: 8px 0 4px; }
+.talk-form .input { flex: 1; min-width: 0; } [data-mic].on { background: var(--tomato-2); }
 @keyframes toteOut { to { opacity: 0; transform: scale(.8) translateY(6px); } }

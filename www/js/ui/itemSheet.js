@@ -1,7 +1,7 @@
 // Item detail, editor, and the add-item flow (catalog search, barcode scan, label lookup).
 
 import { openPrices } from '../services/openprices.js';
-import { state, who, runsOutIn, makeItem, addItem, saveItem, removeItem, adjustQty, addToList, sectionById, itemStatus, buyLabel, reorderDue, setBuySoon, stillGood, subsFor, fmtDate, fmtQty, catOf, allRecipes, recipeMatch, today, addDays, shelfLifeDays, storageKind, restockItem, setBatchDate, removeBatch, DATE_TYPES, span, priceInfo, money, parseQty, kindFrom, storeName, PULLS, pullOf, pullInfo, groupOf, groupQty, moveToPull, setPull, refillFrom, putAwayLeft, pullNowWhy, NUTRIENTS } from '../store.js';
+import { state, who, runsOutIn, usageInfo, isPaused, makeItem, addItem, saveItem, removeItem, adjustQty, addToList, sectionById, itemStatus, buyLabel, reorderDue, setBuySoon, stillGood, subsFor, fmtDate, fmtQty, catOf, allRecipes, recipeMatch, today, addDays, shelfLifeDays, storageKind, restockItem, setBatchDate, removeBatch, DATE_TYPES, span, priceInfo, money, parseQty, kindFrom, storeName, PULLS, pullOf, pullInfo, groupOf, groupQty, moveToPull, setPull, refillFrom, putAwayLeft, pullNowWhy, NUTRIENTS } from '../store.js';
 import { flattenPhoto } from './flatten.js';
 import { savePhoto, shrink, fillPhotos } from '../services/photos.js';
 import { parseNutrition, parseIngredients } from '../services/labels.js';
@@ -15,6 +15,7 @@ import { readText, parseDates } from '../services/ocr.js';
 import { loader } from './loader.js';
 import { subsSheet } from './foodpicker.js';
 import { actions } from '../router.js';
+import { paceSheet, untilText } from './pace.js';
 
 export const crumb = it => { const s = sectionById(it.sectionId); const bx = it.boxId && (state.boxes || []).find(b => b.id === it.boxId); return s ? `${s.zone.name} › ${s.name}${bx ? ` › Box ${bx.code}` : ''}` : 'Unsorted'; };
 
@@ -54,6 +55,7 @@ export function showItem(id) {
       <div class="row wrap" style="gap:6px;margin-bottom:10px">
         <button class="chip ${it.buySoon ? 'on' : ''}" data-a="soon">🔜 ${it.buySoon ? 'Buying soon' : 'Buy soon'}</button>
         ${reorderDue(it) ? '<button class="chip" data-a="good">👍 Still good</button>' : ''}
+        ${gear ? '' : `<button class="chip ${isPaused(it) ? 'on' : ''}" data-a="pace">${isPaused(it) ? `⏸️ On hold ${esc(untilText(it))}` : '⏱️ Usage & time'}</button>`}
         <button class="chip" data-a="subs">🔁 ${subsFor(it.foodId, it.name).length ? `Or ${esc(subsFor(it.foodId, it.name)[0].name)}` : 'If it’s not there…'}</button>
       </div>
       <div class="row" style="gap:8px">
@@ -75,6 +77,7 @@ export function showItem(id) {
         <div><small>Low at</small><b>${it.minQty != null && it.minQty !== '' ? `${fmtQty(it.minQty)} ${esc(it.unit)}` : 'Not set'}</b></div>
         <div><small>Check it every</small><b>${it.reorderDays ? `${it.reorderDays} days` : 'Not set'}</b></div>
         ${(() => { const d = gear ? null : runsOutIn(it); return d == null ? '' : `<div><small>At your pace</small><b>${d === 0 ? 'About gone' : `Lasts ~${d} day${d === 1 ? '' : 's'}`}</b></div>`; })()}
+        ${(() => { const u = gear ? null : usageInfo(it); return u?.here == null ? '' : `<div><small>In the house</small><b>${u.here === 0 ? 'Since today' : span(u.here, true)}</b></div>`; })()}
         <div><small>Category</small><b>${catOf(it.cat).emoji} ${esc(catOf(it.cat).name)}</b></div>
       </div>
       ${(() => {
@@ -149,6 +152,7 @@ export function showItem(id) {
       };
       b.querySelector('[data-a=soon]').onclick = () => { setBuySoon(it.id, !it.buySoon); haptic(); close(); showItem(it.id); };
       b.querySelector('[data-a=good]')?.addEventListener('click', () => { stillGood(it.id); haptic(); close(); toast(`We’ll check again in ${it.reorderDays} days`, { icon: '👍' }); });
+      b.querySelector('[data-a=pace]')?.addEventListener('click', () => { close(); paceSheet(it.id, () => state.items.some(x => x.id === it.id) && showItem(it.id)); });
       b.querySelector('[data-a=subs]').onclick = () => subsSheet({ foodId: it.foodId, name: it.name });
       b.querySelector('[data-a=list]').onclick = e => { const added = addToList({ ...listInfo(it), reason: 'Restock' }); toast(added ? 'Added to shopping list' : 'Already on your list', { icon: '🛒' }); haptic(); };
       b.querySelector('[data-a=edit]').onclick = async () => { if (await held()) return; close(); editItem(structuredClone(it)); };

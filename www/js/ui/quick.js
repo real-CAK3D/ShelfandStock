@@ -1,102 +1,249 @@
-// Tell it what happened, in plain words: "used the last sleeve of premium crackers, out of milk, bought 3 cans of tuna".
-// Each part becomes a change to one thing in the house. Nothing changes until you look it over and tap Apply.
+// Understanding plain words: "used the last sleeve of crackers, need eggs and milk, we're not drinking coffee this week,
+// what can I make with chicken?" This file only works out what was meant; ui/talk.js does it and answers.
 
-import { state, adjustQty, update, who, pullOf, groupOf, fmtQty, standIns } from '../store.js';
+import { state, pullOf, groupOf, allRecipes, recipeMatch, standIns, itemStatus, today, addDays, isLead, groupQty } from '../store.js';
 import { FOOD_BY_ID, matchFood } from '../data/foods.js';
-import { openSheet, esc, attr, toast, haptic, $ } from './dom.js';
-import { crumb } from './itemSheet.js';
+import { iso } from '../data/holidays.js';
 
-const NUM = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, dozen: 12, half: 0.5, couple: 2 };
-const ACTIONS = {
-  gone: { label: 'Used up / out', re: /\b(out of|ran out|run out|running out|finished|used up|all gone|gone|no more|the last|last of|last one|last sleeve|last bag|last can|last box|empty)\b/ },
-  toss: { label: 'Tossed', re: /\b(threw|thrown|tossed|toss|throw|went bad|gone bad|spoiled|moldy|expired)\b/ },
-  add: { label: 'Bought / added', re: /\b(bought|buy|got|picked up|added|restocked|stocked up|brought home)\b/ },
-  use: { label: 'Used some', re: /\b(used|use|ate|eaten|had|drank|took|cooked|opened|made|fed)\b/ },
+const NUM = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, dozen: 12, couple: 2, few: 3 };
+const NUMRE = Object.keys(NUM).join('|');
+export const ACTIONS = {
+  gone: { label: 'Used it up', re: /\b(all out of|out of|ran out of|ran out|run out|finished off|finished|finish|used up|all gone|gone|no more|don'?t have any(?: more)?|the last of|the last|last of|last one|empty|emptied|killed)\b/ },
+  toss: { label: 'Tossed', re: /\b(threw away|threw out|threw|thrown|tossed|toss|throw out|throw away|throw|went bad|gone bad|spoiled|moldy|got moldy)\b/ },
+  open: { label: 'Opened', re: /\b(opened|open|cracked open)\b/ },
+  add: { label: 'Bought / added', re: /\b(bought|got|picked up|add|added|adding|restocked|stocked up on|brought home|put away|found)\b/ },
+  use: { label: 'Used some', re: /\b(used|use|using|ate|eat|eaten|had|drank|drunk|took|cooked|made|fed|poured|finishing)\b/ },
 };
-const FILLER = new Set(['the', 'of', 'a', 'an', 'some', 'my', 'our', 'we', 'i', 'it', 'from', 'in', 'on', 'to', 'for', 'and', 'all', 'more', 'last', 'one', 'ones', 'just', 'up', 'out', 'off', 'that', 'this', 'those', 'these', 'there', 'is', 'are', 'was', 'were', 'have', 'has', 'any', 'left', 'today', 'yesterday', 'tonight', 'again', 'new',
-  'sleeve', 'sleeves', 'box', 'boxes', 'bag', 'bags', 'can', 'cans', 'jar', 'jars', 'bottle', 'bottles', 'pack', 'packs', 'package', 'packet', 'packets', 'carton', 'cartons', 'loaf', 'loaves', 'piece', 'pieces', 'cup', 'cups', 'gallon', 'gallons', 'half', 'couple', 'dozen', 'bit', 'rest', 'whole', 'container', 'tub', 'tin', 'pound', 'pounds', 'lb', 'lbs']);
-const stem = w => w.length > 4 && w.endsWith('ies') ? w.slice(0, -3) + 'y' : w.length > 3 && /(ch|sh|x|s)es$/.test(w) ? w.slice(0, -2) : w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w;
-const toks = s => String(s || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter(Boolean).map(stem);
+const CONTAINERS = 'sleeve|box|boxes|bag|can|jar|bottle|pack|package|packet|carton|loaf|loaves|piece|gallon|container|tub|tin|jug|canister|roll|pouch|case|tube|stick|dozen|bunch|head';
+const MEASURE = /\b(cups?|tbsp|tablespoons?|tsp|teaspoons?|oz|ounces?|slices?|handfuls?|scoops?|pinch|splash|glass(?:es)?|bowls?|servings?|spoonfuls?|grams?|bites?|some|little|bit|mugs?|drops?|squirt)\b/;
+export const FILLER = new Set(['the', 'of', 'a', 'an', 'some', 'my', 'our', 'we', 'i', 'it', 'from', 'in', 'on', 'to', 'for', 'and', 'all', 'more', 'last', 'ones', 'just', 'up', 'out', 'off', 'that', 'this', 'those', 'these', 'there', 'is', 'are', 'was', 'were', 'have', 'has', 'any', 'left', 'today', 'yesterday', 'tonight', 'again', 'new', 'been', 'be', 'do', 'did', 'does', 'we\'re', 're', 've', 's', 'please', 'also', 'now', 'already', 'really', 'lot', 'lots', 'much', 'many', 'about', 'with', 'at', 'store', 'another', 'other', 'only', 'so', 'too', 'kind', 'stuff', 'morning', 'breakfast', 'lunch', 'dinner', 'night', 'week', 'she', 'he', 'they', 'us', 'me', 'you', 'get', 'need',
+  'sleeve', 'box', 'bag', 'can', 'jar', 'bottle', 'pack', 'package', 'packet', 'carton', 'loaf', 'loave', 'piece', 'cup', 'gallon', 'half', 'couple', 'dozen', 'bit', 'rest', 'whole', 'container', 'tub', 'tin', 'pound', 'lb', 'canister', 'jug', 'roll', 'pouch', 'case', 'quarter', 'third', 'slice', 'handful', 'scoop', 'glass', 'glasse', 'bowl', 'serving', 'tablespoon', 'teaspoon', 'tbsp', 'tsp', 'ounce', 'oz', 'little', 'few', 'splash', 'pinch', 'mug', 'gram', 'bite', 'spoonful']);
+const stem = w => w.length > 4 && w.endsWith('ies') ? w.slice(0, -3) + 'y' : w.length > 3 && /(ch|sh|x|s|o)es$/.test(w) ? w.slice(0, -2) : w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w;
+const toks = s => String(s || '').toLowerCase().replace(/['’]s\b/g, '').replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter(Boolean).map(stem);
+export const wordsOf = s => toks(s).filter(w => !FILLER.has(w) && !/^\d/.test(w) && !(w in NUM));
+export const spotFor = it => { const g = groupOf(it).filter(x => Number(x.qty) > 0); return g.find(x => pullOf(x) === 'now') || g[0] || it; };
 
-function rank(words) {
+// the things in the house those words could mean, best first. all = every word said fits it
+export function rank(words) {
   if (!words.length) return [];
-  const scored = [], meant = matchFood(words.join(' '))?.id, like = meant ? standIns(meant) : new Set();
+  const scored = [], meant = matchFood(words.join(' '))?.id, like = meant ? standIns(meant) : new Set(), said = new Set(words);
   for (const it of state.items) {
     const food = FOOD_BY_ID[it.foodId];
     const name = new Set(toks(`${it.name} ${food?.name || ''}`)), extra = new Set(toks(`${it.brand || ''} ${it.kind || ''} ${(food?.aliases || []).join(' ')}`));
     let score = 0, hit = 0;
     for (const w of words) { if (name.has(w)) { score += 3; hit++; } else if (extra.has(w)) { score += 2; hit++; } }
     if (!hit) continue;
-    score += hit === words.length ? 4 : 0;          // every word you said fits it
-    const plain = toks(food?.name || ''), said = new Set(words);
+    const all = hit === words.length;
+    score += all ? 4 : 0;
+    const own = new Set(toks(`${it.name} ${it.brand || ''}`)); if (words.every(w => own.has(w))) score += 2; // its own label says it all
+    const exact = all && toks(it.name).every(w => said.has(w) || FILLER.has(w)); if (exact) score += 3; // its whole name, as written
+    const plain = toks(food?.name || '');
     if (plain.length && plain.every(w => said.has(w))) score += 3;                   // "milk" is Milk, not Dry Milk
     if (like.has(it.foodId)) score += 4;                                              // the food you named, or one that stands in for it
     else if (plain.length && !plain.some(w => said.has(w))) score -= 2;              // Whole Milk *Ricotta* is ricotta
     score -= 0.5 * toks(it.name).filter(w => !said.has(w) && !FILLER.has(w)).length; // fewer extra words is closer
-    score += Number(it.qty) > 0 ? 2 : 0;            // you can't use what's not there
-    score += pullOf(it) === 'now' ? 1 : 0;          // the one you grab from
-    scored.push({ it, score });
+    score += Number(it.qty) > 0 ? 2 : 0;                                              // you can't use what's not there
+    score += pullOf(it) === 'now' ? 1 : 0;                                            // the one you grab from
+    scored.push({ it, score, all, same: like.has(it.foodId) || exact, meant: !!meant });
   }
-  // one row per linked group: its grab-from spot
-  const seen = new Set();
-  return scored.sort((a, b) => b.score - a.score).filter(({ it }) => { const k = it.group || it.id; if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 5).map(x => x.it);
+  const seen = new Set(); // one row per linked group: its grab-from spot
+  return scored.sort((a, b) => b.score - a.score).filter(({ it }) => { const k = it.group || it.id; if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 6);
 }
-const spotFor = it => { const g = groupOf(it).filter(x => Number(x.qty) > 0); return g.find(x => pullOf(x) === 'now') || g[0] || it; };
+// is there one clear answer?
+const clear = c => c.length > 0 && c[0].all && fits(c[0]) && (c.length === 1 || c[0].score - c[1].score >= 2 || !c[1].all || (c[0].same && !c[1].same) || (Number(groupQty(c[0].it)) > 0 && c.slice(1).every(x => !x.all || Number(groupQty(x.it)) === 0)));
+// close enough to be picked for you: every word fits, and it's the food you said (bananas aren't banana cookies)
+const fits = c => !!c && (c.same || (c.all && !c.meant));
+const near = (c, words) => fits(c) || (!!c?.all && words.length > 1); // worth offering first, but asked about
 
-export function parseQuick(text) {
-  const parts = String(text).toLowerCase().split(/[,;\n]|\.(?!\d)|\band then\b|\bthen\b|\balso\b|\band (?=(?:we |i )?(?:used|ate|bought|got|finished|ran|threw|tossed|are out|took|opened|out of)\b)/).map(s => s?.trim()).filter(Boolean);
-  let lastAct = 'use';
-  return parts.map(p => {
-    const act = Object.keys(ACTIONS).find(k => ACTIONS[k].re.test(p)) || lastAct; lastAct = act;
-    const nm = p.match(/\b(\d+(?:\.\d+)?)\b/) || p.match(new RegExp(`\\b(${Object.keys(NUM).join('|')})\\b(?! of the)`));
-    const qty = nm ? (NUM[nm[1]] ?? Number(nm[1])) : 1;
-    let rest = p; for (const k of Object.keys(ACTIONS)) rest = rest.replace(ACTIONS[k].re, ' ');
-    const words = toks(rest).filter(w => !FILLER.has(w) && !/^\d/.test(w) && !(w in NUM));
-    const cands = rank(words);
-    return { text: p, act, qty, cands, pick: cands[0] ? spotFor(cands[0]).id : null };
-  }).filter(r => r.text.length > 1);
+// ---------- dates ----------
+const DOW = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+const MON = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october', 'november', 'december'];
+const num = w => w in NUM ? NUM[w] : Number(w);
+const DUR = new RegExp(`(?:(\\d+(?:\\.\\d+)?|${NUMRE})\\s+(?:of\\s+)?)?(day|week|month|year)s?\\b`);
+const durDays = m => Math.round((m[1] ? num(m[1]) : 1) * { day: 1, week: 7, month: 30, year: 365 }[m[2]]);
+const dateOf = s => {
+  let m = s.match(/(\d{1,2})\/(\d{1,2})/); const t = today(), y = Number(t.slice(0, 4)), mk = (mo, d) => { let x = iso(new Date(y, mo, d)); return x < t ? iso(new Date(y + 1, mo, d)) : x; };
+  if (m) return mk(Number(m[1]) - 1, Number(m[2]));
+  m = s.match(new RegExp(`\\b(${MON.map(x => x.slice(0, 3)).join('|')})[a-z]*\\.? (\\d{1,2})`)); if (m) return mk(MON.findIndex(x => x.startsWith(m[1])), Number(m[2]));
+  m = s.match(new RegExp(`\\b(${DOW.join('|')})\\b`)); if (m) { const now = new Date(t + 'T12:00').getDay(), w = DOW.indexOf(m[1]); return addDays(t, ((w - now + 7) % 7) || 7); }
+  if (/tomorrow/.test(s)) return addDays(t, 1);
+  if (/next week/.test(s)) return addDays(t, 7);
+  if (/next month/.test(s)) return addDays(t, 30);
+  return null;
+};
+// the stretch of days a sentence talks about. past: "we didn't…" looks back
+export function whenOf(s, past = false) {
+  const t = today(), dow = new Date(t + 'T12:00').getDay();
+  let m = s.match(/\b(?:until|till|til|through|before)\s+(.+)$/);
+  if (m) { const d = dateOf(m[1]); if (d) return { from: t, to: /through/.test(m[0]) ? d : addDays(d, -1), text: m[0] }; if (/\b(i|we) (say|tell|start)|further notice/.test(m[1])) return { from: t, to: '', text: m[0] }; }
+  if ((m = s.match(/\blast week\b/))) return { from: addDays(t, -dow - 7), to: addDays(t, -dow - 1), text: m[0] };
+  if ((m = s.match(/\bnext week\b/))) return { from: addDays(t, 7 - dow), to: addDays(t, 13 - dow), text: m[0] };
+  if ((m = s.match(/\b(?:this|that|all|the whole) (?:past )?week\b|\bfor the week\b/))) return past ? { from: addDays(t, -6), to: t, text: m[0] } : { from: t, to: addDays(t, 6), text: m[0] };
+  if ((m = s.match(/\bthis month\b/))) return past ? { from: t.slice(0, 8) + '01', to: t, text: m[0] } : { from: t, to: addDays(t, 29), text: m[0] };
+  if ((m = s.match(/\bthis weekend\b/))) return { from: dow === 0 ? t : addDays(t, 6 - dow), to: addDays(t, (7 - dow) % 7), text: m[0] };
+  if ((m = s.match(/\byesterday\b/))) return { from: addDays(t, -1), to: addDays(t, -1), text: m[0] };
+  if ((m = s.match(/\b(?:today|tonight)\b/))) return { from: t, to: t, text: m[0] };
+  m = s.match(new RegExp(`\\b(?:for |in |over |during )?(?:the |these )?(?:(past|last|next|another|coming) )?${DUR.source}(?: or so)?`));
+  if (m && (m[1] || m[2] || /\bfor\b/.test(m[0]))) { const n = durDays([0, m[2], m[3]]); return past || /past|last/.test(m[1] || '') ? { from: addDays(t, -n), to: addDays(t, -1), text: m[0] } : { from: t, to: addDays(t, n - 1), text: m[0] }; }
+  return null;
 }
 
-function apply(row) {
-  const it = state.items.find(x => x.id === row.pick); if (!it) return false;
-  const have = Number(it.qty) || 0;
-  if (row.act === 'add') adjustQty(it.id, row.qty);
-  else if (row.act === 'use') adjustQty(it.id, -Math.min(row.qty, have));
-  else if (row.act === 'gone') adjustQty(it.id, -have);
-  else if (row.act === 'toss') update(s => {
-    const x = s.items.find(y => y.id === it.id); if (!x) return;
-    s.history.push({ ts: Date.now(), by: who(), type: 'tossed', name: x.name, foodId: x.foodId, qty: x.qty, cat: x.cat });
-    x.qty = 0; delete x.batches;
-  }, 'item-qty');
-  return true;
+// ---------- sentences ----------
+const lead = /^(?:(?:hey|hi|ok|okay|yo|um|so|well|and|oh)\b[ ,]*)*(?:tote\b[ ,!]*)?(?:(?:please|can you|could you|would you|will you|tell me|i want to|i'd like to|let'?s)\b\s*)*/;
+const tidy = s => String(s).toLowerCase().replace(/[’]/g, "'").replace(/\s+/g, ' ').trim().replace(lead, '').replace(/[.!]+$/, '').replace(/\bplease\b/g, '').trim();
+const QSTART = /^(what|which|how|when|where|why|who|is there|are there|do we|do i|does|did we|have we|can (?:i|we)|could (?:i|we)|should (?:i|we)|any\b|anything|give me|show me|got any|suggest|recommend|find)/;
+
+// "eggs and milk" is two things; "mac and cheese" is one
+function things(rest) {
+  const whole = wordsOf(rest);
+  if (!whole.length) return [];
+  const bits = rest.split(/\s*(?:,|\band\b|\bplus\b|&|\n)\s*/).map(x => x.trim()).filter(x => wordsOf(x).length);
+  if (bits.length < 2) return [rest];
+  const rk = rank(whole), food = matchFood(whole.join(' ')), fw = food ? new Set(toks(`${food.name} ${food.aliases.join(' ')}`)) : null;
+  const joined = wordsOf(rest.replace(/,/g, ' '));
+  if (!/,/.test(rest) && ((rk[0]?.all) || (fw && joined.every(w => fw.has(w))))) return [rest];
+  // a piece left over from a name with "and" in it ("salt and vinegar chips, milk")
+  const out = []; for (let i = 0; i < bits.length; i++) { const two = bits[i + 1] && `${bits[i]} and ${bits[i + 1]}`, fd = two && matchFood(two); if (two && rest.includes(two) && fd && [fd.name, ...fd.aliases].some(a => a.toLowerCase() === two.replace(/^(?:a|an|some|the|\d+) /, ''))) { out.push(two); i++; } else if (two && rest.includes(two) && rank(wordsOf(two))[0]?.all && !(rank(wordsOf(bits[i]))[0]?.all && rank(wordsOf(bits[i + 1]))[0]?.all)) { out.push(two); i++; } else out.push(bits[i]); }
+  return out;
+}
+function amount(p) {
+  let m = p.match(/\b(half|a quarter|quarter|a third|third)\b(?: of)?(?: (?:the|my|our|that|a|an))?/);
+  const whole = p.match(/\b(\d+(?:\.\d+)?)\b(?!\s*%)/) || p.match(new RegExp(`\\b(${NUMRE})\\b(?! (?:of the|bit|little|few|lot))`));
+  if (m && !/\d/.test(p)) return { frac: /half/.test(m[1]) ? 0.5 : /quarter/.test(m[1]) ? 0.25 : 1 / 3, said: true };
+  if (!whole) return { qty: 1, said: false };
+  const n = num(whole[1]), art = /^an?$/.test(whole[1]);
+  return { qty: n, said: true, art };
+}
+const unitSaid = p => { const m = p.match(new RegExp(`\\b(${CONTAINERS})e?s?\\b`)); return m ? m[1] : ''; };
+
+const strip = (p, re) => p.replace(re, ' ').replace(/\s+/g, ' ').trim();
+const food = rest => { const words = wordsOf(rest), cands = rank(words); return { words, cands, pick: near(cands[0], words) ? spotFor(cands[0].it).id : null, sure: clear(cands) }; };
+// a proper name for something that isn't in the house yet
+const VERBS = new RegExp(Object.values(ACTIONS).map(a => a.re.source).join('|'), 'g');
+const nameFrom = rest0 => { const rest = rest0.replace(/\b(?:(?:it|they|because|cause|since|that)\s+)+(?:was|were|is|went|got|had)?\s*(?:gone )?(?:bad|moldy|spoiled|expired|old).*$/, ' ').replace(VERBS, ' '), exact = matchFood(rest.replace(/\b(?:some|more|the|a|an|our)\b/g, ' ').trim()); if (exact && / and /.test(rest)) return exact.name; const w = wordsOf(rest.replace(/\b(?:to|in|on|into|from)\s+(?:the|my|our)\s+[\w ]+$/, '')), f = matchFood(w.join(' ')); if (f && toks(f.name).length >= w.length) return f.name; const raw = rest.toLowerCase().replace(/[^a-z0-9'& ]+/g, ' ').split(/\s+/).filter(x => x && !FILLER.has(stem(x)) && !/^\d/.test(x) && !(x in NUM) || x === '&').join(' ').trim(); return raw.replace(/\b\w/g, c => c.toUpperCase()).slice(0, 60); };
+
+function stockStep(p, act, carried) {
+  const a = amount(p), rest = strip(p, carried ? /$^/ : VERBS);
+  const f = food(rest), it = state.items.find(x => x.id === f.pick), container = unitSaid(p);
+  let qty = a.qty ?? 1, partial = false;
+  if (a.frac && it) qty = Math.round((Number(it.qty) >= 1 ? Math.max(a.frac, Math.round(a.frac * (Number(it.qty) === 1 ? 1 : 1) * 100) / 100) : Number(it.qty) * a.frac) * 100) / 100;
+  if (act === 'use' && it && !a.frac) {
+    const bulk = !['ea', 'can', 'packet', 'cup', 'slice'].includes(it.unit);
+    partial = MEASURE.test(p) ? it.unit !== 'cup' || !/cups?\b/.test(p) : bulk && (!a.said || a.art) && !container;
+    if (container && it.unit && container !== it.unit && bulk && container.replace(/e?s$/, '') !== it.unit && ['sleeve', 'piece', 'stick', 'packet', 'slice', 'pouch'].includes(container)) partial = true; // a sleeve isn't the box
+  }
+  return { kind: 'stock', text: p, act, qty: qty || 1, frac: a.frac || 0, partial, cands: f.cands, pick: f.pick, sure: f.sure && !partial, words: f.words, name: nameFrom(rest), unit: container && container !== 'dozen' ? container.replace(/^loaves$/, 'loaf').replace(/^boxes$/, 'box') : '' };
+}
+const needStep = (p, rest) => { const a = amount(rest), f = food(rest); return { kind: 'need', text: p, name: nameFrom(rest), qty: a.qty || 1, unit: unitSaid(rest), item: f.cands[0]?.all && f.cands[0].same !== false ? spotFor(f.cands[0].it).id : null, words: f.words }; };
+
+function question(t) {
+  const ask = QSTART.test(t) || /\?$/.test(t), s = t.replace(/\?+$/, '').trim();
+  let m;
+  if ((m = s.match(/^(?:can|could|do|should) (?:i|we) (?:have (?:what|everything) (?:we|i) need (?:for|to make)|have enough (?:for|to make)|make|cook|bake)\s+(.+)/)) && !/\bwith\b/.test(m[1]) && !/^(something|anything|dinner|lunch|breakfast|a meal|dessert)/.test(m[1])) return { kind: 'canmake', what: m[1] };
+  if ((m = s.match(/^what (?:do|would) (?:i|we) need (?:for|to make|to cook)\s+(.+)/))) return { kind: 'canmake', what: m[1] };
+  if (/\b(recipes?|meal ideas?|(?:dinner|lunch|breakfast|dessert|snack|supper|meal|cooking) (?:ideas?|suggestions?)|(?:what|something|anything|ideas?)[\w' ]*\b(?:make|cook|bake|eat|have)\b(?! (?:left|we have))|what'?s for (?:dinner|lunch|breakfast|supper)|cook with|make with|do with)\b/.test(s) && !/\bhow (?:much|many)\b|do (?:we|i) have\b(?!.*\b(?:make|cook))|should (?:i|we) (?:buy|get)/.test(s) && (ask || /\b(?:recipes?|ideas?|suggestions?)$/.test(s) || /^(?:recipes?|dinner|lunch|breakfast|dessert|snack|supper|meal|something|ideas?|cook|make)/.test(s))) {
+    const w = s.match(/\b(?:with|using|from|out of|for|that uses?)\s+(.+)$/), type = (s.match(/\b(breakfast|lunch|dinner|supper|dessert|snack|side|drink)\b/) || [])[1];
+    let names = w && !/^(?:breakfast|lunch|dinner|supper|dessert|tonight)$/.test(w[1]) ? w[1].replace(/\b(?:what(?:ever)? (?:we|i)(?:'ve)? (?:have|got|suggest)|(?:the )?(?:stuff|things|food|ingredients) (?:we|i) have|dinner|lunch|breakfast|supper|dessert|tonight|today|tomorrow|snack)\b/g, ' ').trim().replace(/^(?:with|using|and|for)\s+/, '') : '';
+    const pre = !names && s.match(/^(?:any |some |a |good |easy |find me |find |give me |show me |suggest |recommend )*([\w ]+?) recipes?$/); if (pre && !/^(any|some|good|easy|a|the|new|more|quick)?$/.test(pre[1])) names = pre[1].replace(/\b(?:dinner|lunch|breakfast|easy|quick|good|some|any)\b/g, '').trim();
+    return { kind: 'recipes', foods: names ? things(names).filter(x => wordsOf(x).length) : [], type: type === 'supper' ? 'dinner' : type, expiring: /expir|going bad|use up|old/.test(s), quick: /\b(quick|fast|easy|short)\b/.test(s) };
+  }
+  if (ask && /\buse (?:it |them |things )?up\b/.test(s) && /\b(breakfast|lunch|dinner|supper|recipes?|cook|make)\b/.test(s)) return { kind: 'recipes', foods: [], expiring: true };
+  if (ask && /\b(expir\w*|going bad|goes bad|go bad|spoil\w*|use (?:it |them )?(?:up|first|soon)|eat first|past (?:its|their|the) date)\b/.test(s)) return { kind: 'expiring' };
+  if ((ask && /\b(should (?:i|we) (?:buy|get|pick up|restock)|(?:do|what) (?:i|we) need(?: to (?:buy|get))?$|(?:low|running low|running out|out of)(?: on)?(?: soon)?$|shopping (?:ideas|suggestions)|buy\b.*\b(?:store|week|list)|recommend\w*|suggest\w*)\b/.test(s)) || /^(recommend|suggest)/.test(s)) return { kind: 'recommend' };
+  if (ask && /\bon hold|paused|skipping\b/.test(s)) return { kind: 'holds' };
+  if ((m = s.match(/^(?:how (?:much|many)|do (?:we|i) (?:still )?have(?: any| some| enough)?|have (?:we|i) got(?: any)?|is there(?: any)?|are there(?: any)?|got any|any)\s+(.+?)(?:\s+(?:do (?:we|i) (?:still )?have|have (?:we|i) got|(?:is|are) (?:there|left)|left|in the house|did (?:we|i) use|have (?:we|i) used|on hand).*)?$/))) return { kind: /did (?:we|i) use|have (?:we|i) used/.test(s) ? 'usage' : 'have', what: m[1] };
+  if ((m = s.match(/^where(?:'s| is| are|'re| did (?:we|i) put| do (?:we|i) keep)\s+(.+)/))) return { kind: 'where', what: m[1] };
+  if ((m = s.match(/^(?:how (?:long|fast|quick(?:ly)?|often)|when)\s+(?:has|have|will|do|does|did|until|before|is|are)?\s*(?:we |i |the |our |my )*(?:usually |still )?(?:be(?:en)? |run(?:ning)? out of |go(?:ing)? through |use |using |had |have |keep |buy |finish )*(.+)/)) && ask) return { kind: 'usage', what: m[1].replace(/\b(been|last|lasts|lasted|run out|here|in the house|in our house|gone|usually|be|around|stay\w*|left)\b/g, ' ') };
+  if (/\b(usage|time in the house|how fast (?:are )?(?:we|things))\b/.test(s)) { const w = wordsOf(s.replace(/\b(usage|show|our|time|house|how|fast|things|go\w*|through|of|for)\b/g, ' ')); return w.length ? { kind: 'usage', what: w.join(' ') } : { kind: 'usageall' }; }
+  if ((m = s.match(/^(?:tell me about|what about|check)\s+(.+)/))) return { kind: 'usage', what: m[1] };
+  return null;
 }
 
-export function quickSheet(text) {
-  const rows = parseQuick(text);
-  if (!rows.length) return toast('Say what happened, like “used the last of the milk”', { icon: '💬' });
-  openSheet({
-    title: '💬 Got it?',
-    html: `<p class="small muted" style="margin-top:0">Check each one, change it if I guessed wrong, then Apply.</p><div data-q></div>
-      <div class="row" style="gap:8px;margin-top:12px"><button class="btn btn-ghost grow" data-cancel>Cancel</button><button class="btn btn-brass grow" data-apply>Apply</button></div>`,
-    onMount: (b, close) => {
-      const host = $('[data-q]', b);
-      host.innerHTML = rows.map((r, n) => `<div class="card pad" style="margin-bottom:8px;padding:10px">
-          <label class="row" style="gap:8px;align-items:flex-start"><input type="checkbox" data-on="${n}" ${r.pick ? 'checked' : ''} style="margin-top:4px"><span class="grow">
-            <small class="muted">“${esc(r.text)}”</small>
-            ${r.cands.length ? `<select class="input" data-pick="${n}" style="margin:6px 0">${r.cands.map(c => { const s = spotFor(c); return `<option value="${attr(s.id)}" ${s.id === r.pick ? 'selected' : ''}>${esc(s.name)}${s.brand ? ` (${esc(s.brand)})` : ''} · ${fmtQty(s.qty)} ${esc(s.unit)} · ${esc(crumb(s))}</option>`; }).join('')}</select>` : '<div class="small" style="color:var(--tomato);margin:6px 0">Couldn’t find that in the house.</div>'}
-            <div class="row" style="gap:6px"><select class="input" data-act="${n}" style="flex:1">${Object.entries(ACTIONS).map(([k, a]) => `<option value="${k}" ${k === r.act ? 'selected' : ''}>${a.label}</option>`).join('')}</select>
-            <input class="input" data-qty="${n}" inputmode="decimal" value="${r.qty}" style="width:64px" aria-label="How many"></div>
-          </span></label></div>`).join('');
-      $('[data-cancel]', b).onclick = close;
-      $('[data-apply]', b).onclick = () => {
-        let done = 0;
-        rows.forEach((r, n) => {
-          if (!$(`[data-on="${n}"]`, host).checked) return;
-          r.pick = $(`[data-pick="${n}"]`, host)?.value || null; r.act = $(`[data-act="${n}"]`, host).value; r.qty = Math.max(0, Number($(`[data-qty="${n}"]`, host).value) || 1);
-          if (apply(r)) done++;
-        });
-        haptic(15); close(); toast(done ? `Updated ${done} thing${done > 1 ? 's' : ''}` : 'Nothing changed', { icon: '💬' });
-      };
-    },
-  });
+function statement(p) {
+  let m;
+  if (/^(hi|hello|hey|yo|good (?:morning|afternoon|evening))$/.test(p) || !p) return { kind: 'hello' };
+  if (/^(thanks|thank you|thx|good job|nice|awesome|great)\b/.test(p)) return { kind: 'thanks' };
+  if (/^(undo|take that back|never ?mind that|oops)\b/.test(p)) return { kind: 'undo' };
+  // off the list
+  if ((m = p.match(/^(?:take|remove|delete|scratch|cross|get)\s+(.+?)\s+(?:off|from|out of)\s+(?:of )?(?:the|my|our) (?:shopping |grocery )?list/)) || (m = p.match(/(?:don'?t|do not|no longer) need (?:to (?:buy|get) )?(?:any ?more |any |more )?(.+?)(?: any ?more)?$/)) && !/\b(until|for|this|week|month)\b/.test(p)) return { kind: 'unlist', what: m[1], text: p };
+  // back to normal
+  if ((m = p.match(/^(?:resume|unpause|un-pause)\s+(.+)/)) || (m = p.match(/\b(?:back (?:on|to)|start(?:ing|ed)?(?: (?:drinking|eating|using|having|buying))?|(?:drinking|eating|using|having|buying)|want)\s+(?:the |our |to (?:drink|eat|use|have) )?(.+?)\s+again\b/)) || (m = p.match(/\b(?:we'?re|i'?m|we are) back (?:on|to)\s+(.+)/))) return { kind: 'resume', text: p, ...food(m[1].replace(/\bagain\b/, '')) };
+  // how long one lasts here
+  if ((m = p.match(new RegExp(`^(?:a|an|one|the|each|our|1)?\\s*(.+?)\\s+(?:usually |normally |only |typically )*(?:lasts|(?:should|will|would) last|last(?= (?:us|me|about|around|for|another|until|\d))) (?:us |me )?(?:about |around |for |roughly )*(another |until .+|${DUR.source})`)))) {
+    if (!/^another|^until/.test(m[2])) { const d = m[2].match(DUR); if (d) return { kind: 'pace', text: p, each: durDays(d), ...food(m[1]) }; }
+    const w = whenOf(p.replace(/lasts?/, 'for')) || whenOf(p); if (w) return { kind: 'pause', text: p, when: w, why: 'Made it last longer', ...food(strip(m[1], /\b(make|should|will)\b/g)) };
+  }
+  const amt = `(?:(all(?: of)?|\\d+(?:\\.\\d+)?|${NUMRE})\\s+)`, per = `\\s+(?:every|in|per|a|an|each)\\s+(?:about )?(${DUR.source})`;
+  if ((m = p.match(new RegExp(`(?:go|going|get|goes) through\\s+(?:about |around )?${amt}?(?:the |our )?(.+?)${per}`)) || p.match(new RegExp(`(?:we|i)(?: usually| normally)? (?:use|eat|drink)\\s+(?:about |around )?${amt}(?:the |our )?(.+?)${per}`)))) {
+    const d = m[3].match(DUR), n = m[1] && !/^all/.test(m[1]) ? num(m[1]) : 1; if (d) return { kind: 'pace', text: p, each: Math.round(durDays(d) / n * 10) / 10, ...food(m[2]) };
+  }
+  // skipping it
+  const strong = p.match(/(?:stop|don'?t|quit)\s+(?:telling|reminding|bugging|alerting|asking|notifying|suggesting|remind|tell|alert|bug|suggest)\s*(?:me|us)?\s*(?:to (?:buy|get)|about)?\s*(.+)/);
+  if (strong) { const w = whenOf(strong[1]); return { kind: 'pause', text: p, when: w || { from: today(), to: '' }, guess: !w, why: 'No reminders', ...food(w?.text ? strong[1].replace(w.text, ' ') : strong[1]) }; }
+  if ((m = p.match(/\b(?:have|got|still have) (?:plenty|enough|lots|tons)(?: of)?\s+(.+)/)) || (m = p.match(/\b(?:still )?(?:good|fine|set) on\s+(.+)/))) { const w = whenOf(m[1]); return { kind: 'pause', text: p, when: w || { from: today(), to: addDays(today(), 6) }, why: 'We have plenty', plenty: true, ...food(w?.text ? m[1].replace(w.text, ' ') : m[1]) }; }
+  const skip = p.match(/^(?:we'?re |we are |i'?m |i am )?(?:gonna |going to )?(?:pause|pausing|skip|skipping|hold off on|holding off on|lay off|laying off|take a break from|taking a break from|cut out|cutting out|giving up|give up)\s+(?:on )?(?:the |our )?(.+)/)
+    || p.match(/(?:\bnot|n't|\bnever|\bwithout|\bstopped|\bquit|\bstop)\s+(?:really |even |actually |been |be |going to |gonna |to )*(?:drink|drinking|drank|eat|eating|ate|use|using|used|having|make|making|brew|brewing|feed|feeding|want|buy|buying|touch|touched|touching|cook|cooking|have had|had)\s+(?:any |much |the |our |as much |a lot of )?(.+)/)
+    || (/\b(week|month|days?|until|weekend)\b/.test(p) && (p.match(/\bno\s+(.+)/) || p.match(/(?:didn'?t|won'?t|not) (?:have|having)\s+(?:any |the )?(.+)/) || p.match(/(?:don'?t|do not|won'?t) need (?:any |more )?(.+)/)));
+  if (skip) {
+    const past = /\b(didn'?t|did not|haven'?t|have not|skipped|weren'?t|wasn'?t|never)\b/.test(p), w = whenOf(skip[1], past), open = /\b(stopped|quit|giving up|give up|cut out|cutting out|never)\b/.test(p);
+    return { kind: 'pause', text: p, when: w || (open ? { from: today(), to: '' } : past ? { from: addDays(today(), -6), to: today() } : { from: today(), to: addDays(today(), 6) }), guess: !w, why: past ? 'Didn’t have it' : 'Skipping it', ...food(w?.text ? skip[1].replace(w.text, ' ') : skip[1]) };
+  }
+  // the list
+  if ((m = p.match(/^(?:add|put|write|stick)\s+(.+?)\s+(?:to|on|onto)\s+(?:the|my|our) (?:shopping |grocery )?list/)) || (m = p.match(/\b(?:need|needs|gotta get|have to (?:get|buy)|running low on|run low on|getting low on|low on|want some|remind (?:me|us) to (?:get|buy)|could use)\s+(?:to (?:buy|get|pick up) )?(.+)/)) || (m = p.match(/^(?:buy|get|grab|order|pick up)\s+(.+)/))) return things(m[1]).map(x => needStep(p, x));
+  if ((m = p.match(/^(?:i'?m |we'?re |we are |i am )?(?:making|cooking|baking|having) (.+)/)) && recipeNamed(m[1])) return { kind: 'canmake', what: m[1] };
+  if (/^(?:we |i |just )*fed (?:the dog|clyde)/.test(p)) return { kind: 'clyde' };
+  // cooked a whole recipe
+  if ((m = p.match(/^(?:we |i |just )*(?:made|cooked|baked)\s+(.+)/))) { const r = recipeNamed(m[1]); if (r) return { kind: 'cooked', recipe: r, text: p }; }
+  const act = Object.keys(ACTIONS).find(k => ACTIONS[k].re.test(p));
+  if (!act) { const f = food(p); return f.pick && (amount(p).frac || /\d/.test(p) || unitSaid(p)) ? things(p).map(x => stockStep(x, 'use', true)) : null; }
+  return things(strip(p, ACTIONS[act].re)).map((x, i) => stockStep(i === 0 && things(strip(p, ACTIONS[act].re)).length === 1 ? p : x, act, !(i === 0 && things(strip(p, ACTIONS[act].re)).length === 1)));
 }
+
+export function recipeNamed(text) {
+  const w = wordsOf(text).filter(x => !['recipe', 'homemade'].includes(x)); if (!w.length) return null;
+  let best = null, bs = 0;
+  for (const r of allRecipes()) { const t = toks(r.title).filter(x => !FILLER.has(x)), hit = w.filter(x => t.includes(x)).length, s = hit / Math.max(w.length, 1) + hit / Math.max(t.length, 1); if (hit && s > bs) { bs = s; best = r; } }
+  return bs >= 1.3 ? best : null;
+}
+
+const VERB = "used|use|ate|had|bought|got|finished|ran|threw|tossed|are out|took|opened|out of|drank|need|made|cooked|picked up|have plenty|have enough|still have|add|remove|running low|we're|we are|we|i|i'm|skip|pause|put|get|buy";
+// Everything that was said, as steps to do or questions to answer
+export function understand(text) {
+  const t = tidy(text), q = question(t);
+  if (q) return [q];
+  const parts = t.replace(/\?+$/, '').split(new RegExp(`[;\\n]|\\.(?!\\d)|\\band then\\b|\\bthen\\b|\\balso\\b|,\\s*(?:and |but )?(?=(?:${VERB})\\b)|\\b(?:and|but) (?=(?:we |i )?(?:${VERB})\\b)`)).map(s => s?.replace(/^[ ,]+|[ ,]+$/g, '')).filter(Boolean);
+  const out = []; let carry = null;
+  for (const p0 of parts) {
+    const p = p0.replace(/^(?:and|but|so)\s+/, '');
+    const r = question(p) || statement(p);
+    if (r) { const list = Array.isArray(r) ? r : [r]; out.push(...list); carry = list[0]; continue; }
+    if (carry?.kind === 'stock') out.push(...things(p).map(x => stockStep(x, carry.act, true)));
+    else if (carry?.kind === 'need') out.push(...things(p).map(x => needStep(p, x)));
+    else out.push({ kind: 'unknown', text: p, ...food(p) });
+  }
+  return out;
+}
+
+// ---------- recipes ----------
+// recipes for named foods and/or whatever's here, the ones you can mostly make first
+export function recipeIdeas({ foods = [], type, expiring, quick } = {}, limit = 5) {
+  const sets = foods.map(f => { const w = wordsOf(f), fd = matchFood(w.join(' ')), top = rank(w)[0]; const ids = new Set(); if (fd) standIns(fd.id).forEach(x => ids.add(x)); if (top?.all && top.it.foodId) ids.add(top.it.foodId); return { w, ids }; });
+  const rows = [];
+  for (const r of allRecipes()) {
+    if (type && String(r.type).toLowerCase() !== type) continue;
+    if (quick && Number(r.time) > 35) continue;
+    const m = recipeMatch(r);
+    const is = (s, x) => (x.food && (s.ids.has(x.food.id) || [...standIns(x.food.id)].some(i => s.ids.has(i)))) || s.w.every(w => toks(x.ing.name).includes(w));
+    const named = sets.filter(s => m.rows.some(x => is(s, x))).length;
+    if (sets.length && !named) continue;
+    // what you named counts as on hand
+    if (named) { m.missing = m.missing.filter(x => !sets.some(s => is(s, x))); m.have = m.total - m.missing.length; m.pct = m.total ? m.have / m.total : 1; }
+    const exp = m.rows.filter(x => x.expiring && x.stock.some(i => itemStatus(i).key !== 'expired')).length;
+    if (expiring && !exp) continue;
+    rows.push({ r, m, named, exp, score: named * 5 + m.pct * 6 - m.missing.length * .5 + Math.min(2, exp) * (expiring ? 2 : .6) + (state.favorites.includes(r.id) ? .6 : 0) - (!type && !sets.length && ['Side', 'Drink'].includes(r.type) ? 1.5 : 0) });
+  }
+  return rows.sort((a, b) => b.score - a.score).slice(0, limit);
+}
+export const expiringItems = () => state.items.filter(i => Number(i.qty) > 0 && ['expired', 'today', 'soon'].includes(itemStatus(i).key)).sort((a, b) => itemStatus(a).days - itemStatus(b).days);
+export const houseHas = words => { const c = rank(words).filter(x => x.all && Number(groupQty(x.it)) > 0); return c.map(x => x.it); };
+export { isLead };

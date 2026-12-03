@@ -61,7 +61,7 @@ import org.json.JSONObject;
 public class MainActivity extends Activity {
     private static final String ORIGIN = "https://appassets.androidplatform.net";
     private static final String BG = "#2A180D";
-    private static final int REQ_FILE = 1, REQ_CAM = 2, REQ_LOC = 3, REQ_SHOT = 4, REQ_PICK = 5, REQ_STORE = 6;
+    private static final int REQ_FILE = 1, REQ_CAM = 2, REQ_LOC = 3, REQ_SHOT = 4, REQ_PICK = 5, REQ_STORE = 6, REQ_SPEAK = 7;
 
     static volatile boolean inFront = false;
     @Override protected void onResume() { super.onResume(); inFront = true; }
@@ -430,6 +430,20 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> startActivityForResult(new Intent(MainActivity.this, StorePageActivity.class).putExtra(StorePageActivity.EXTRA_URL, url).putExtra(StorePageActivity.EXTRA_TITLE, title), REQ_STORE));
         }
 
+        // Talk to Tote: the phone's own speech box listens (it holds the microphone, the app doesn't) and the words come back.
+        @JavascriptInterface
+        public void listen(final String prompt) {
+            runOnUiThread(() -> {
+                Intent i = new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                i.putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, prompt);
+                try { startActivityForResult(i, REQ_SPEAK); } catch (ActivityNotFoundException e) {
+                    Toast.makeText(MainActivity.this, "No speech app on this phone. Use the keyboard's microphone.", Toast.LENGTH_LONG).show();
+                    web.evaluateJavascript("window.__heard && window.__heard('')", null);
+                }
+            });
+        }
+
         @JavascriptInterface
         public void share(String text) {
             Intent i = new Intent(Intent.ACTION_SEND);
@@ -525,6 +539,11 @@ public class MainActivity extends Activity {
             String aisle = result == RESULT_OK && data != null ? data.getStringExtra(StorePageActivity.EXTRA_AISLE) : null;
             String safe = aisle != null && aisle.matches("[A-Z0-9]{1,6}") ? aisle : "";
             web.evaluateJavascript("window.__storeAisleDone && window.__storeAisleDone('" + safe + "')", null);
+            return;
+        }
+        if (req == REQ_SPEAK) {
+            java.util.ArrayList<String> said = result == RESULT_OK && data != null ? data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS) : null;
+            web.evaluateJavascript("window.__heard && window.__heard(" + JSONObject.quote(said == null || said.isEmpty() ? "" : said.get(0)) + ")", null);
             return;
         }
         if (req == REQ_FILE && fileCb != null) {
