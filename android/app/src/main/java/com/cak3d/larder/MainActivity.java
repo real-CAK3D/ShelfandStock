@@ -64,7 +64,7 @@ public class MainActivity extends Activity {
     private static final int REQ_FILE = 1, REQ_CAM = 2, REQ_LOC = 3, REQ_SHOT = 4, REQ_PICK = 5, REQ_STORE = 6, REQ_SPEAK = 7, REQ_MIC = 8, REQ_RECIPE = 9;
 
     static volatile boolean inFront = false;
-    @Override protected void onResume() { super.onResume(); inFront = true; }
+    @Override protected void onResume() { RepeatReceiver.stopAll(this); super.onResume(); inFront = true; }
     @Override protected void onPause() { inFront = false; if (ears != null) { ears.cancel(); heard("", ""); } if (tts != null) tts.stop(); super.onPause(); }
 
     private WebView web;

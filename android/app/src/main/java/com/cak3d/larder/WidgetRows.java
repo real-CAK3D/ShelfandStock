@@ -31,7 +31,12 @@ public class WidgetRows extends RemoteViewsService {
             List<JSONObject> open = new ArrayList<>(), done = new ArrayList<>(); JSONObject w = WidgetProvider.data(c); JSONArray l = w.optJSONArray("list");
             JSONObject todo; try { todo = new JSONObject(WidgetProvider.prefs(c).getString("widgetTodo", "{}")); } catch (Exception e) { todo = new JSONObject(); }
             if (l != null) for (int i = 0; i < l.length(); i++) { JSONObject e = l.optJSONObject(i); if (e == null) continue; try { if (todo.has(e.optString("id"))) e.put("done", todo.getBoolean(e.optString("id"))); } catch (Exception ignored) { } (e.optBoolean("done") ? done : open).add(e); }
-            open.addAll(done); rows = open; members = w.optJSONArray("members") == null ? new JSONArray() : w.optJSONArray("members");
+            // more than one store: each gets its own heading, and things from anywhere go last
+            java.util.TreeMap<String, List<JSONObject>> by = new java.util.TreeMap<>((x, y) -> x.isEmpty() == y.isEmpty() ? x.compareToIgnoreCase(y) : x.isEmpty() ? 1 : -1);
+            for (JSONObject e : open) { String s = e.optString("st", ""); if ("null".equals(s)) s = ""; if (!by.containsKey(s)) by.put(s, new ArrayList<>()); by.get(s).add(e); }
+            List<JSONObject> out = new ArrayList<>();
+            for (java.util.Map.Entry<String, List<JSONObject>> g : by.entrySet()) { if (by.size() > 1) try { out.add(new JSONObject().put("head", g.getKey().isEmpty() ? "Anywhere" : g.getKey()).put("left", g.getValue().size()).put("id", "h-" + g.getKey())); } catch (Exception ignored) { } out.addAll(g.getValue()); }
+            out.addAll(done); rows = out; members = w.optJSONArray("members") == null ? new JSONArray() : w.optJSONArray("members");
             Bundle o = AppWidgetManager.getInstance(c).getAppWidgetOptions(widget); words = Math.max(180, o == null ? 280 : o.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 280)); width = Math.max(words, Math.min(620, o == null ? 0 : o.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0))); // the rules run the full width, the words fit the narrow one
         }
         @Override public int getCount() { return Math.max(rows.size(), 6) + 1; } // blank ruled lines to fill the page
@@ -44,7 +49,8 @@ public class WidgetRows extends RemoteViewsService {
             RemoteViews v = new RemoteViews(c.getPackageName(), R.layout.widget_row);
             JSONObject e = i < rows.size() ? rows.get(i) : null;
             v.setImageViewBitmap(R.id.row_img, line(e, i == 0 && rows.isEmpty()));
-            if (e != null) {
+            if (e != null && e.has("head")) v.setContentDescription(R.id.row_img, e.optString("head"));
+            else if (e != null) {
                 v.setContentDescription(R.id.row_img, e.optString("n") + (e.optBoolean("done") ? ", crossed off" : ""));
                 v.setOnClickFillInIntent(R.id.row_root, new Intent().putExtra("id", e.optString("id")));
             }
@@ -58,6 +64,10 @@ public class WidgetRows extends RemoteViewsService {
             p.setStrokeWidth(d); p.setColor(0x553A78C2); k.drawLine(0, h - 5 * d, w, h - 5 * d, p); // the rule
             p.setStrokeWidth(1.2f * d); p.setColor(0x66D0454C); k.drawLine(34 * d, 0, 34 * d, h, p);  // the red margin
             if (e == null) { if (empty) { p.setTypeface(WidgetProvider.faceOf(c, 0)); p.setTextSize(24 * d); p.setColor(0xFF8A7A60); k.drawText("Nothing on the list", 44 * d, h - 12 * d, p); } return b; }
+            if (e.has("head")) {
+                p.setTypeface(WidgetProvider.faceOf(c, 0)); p.setFakeBoldText(true); p.setTextSize(26 * d); p.setColor(0xFFB3261E); String hd = e.optString("head"); float hx = 42 * d, hy = h - 12 * d, hw = p.measureText(hd); k.drawText(hd, hx, hy, p);
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2 * d); Path ul = new Path(); ul.moveTo(hx - 2 * d, hy + 4 * d); ul.quadTo(hx + hw * .5f, hy + 1 * d, hx + hw + 4 * d, hy + 4 * d); k.drawPath(ul, p); ul.reset(); ul.moveTo(hx + 4 * d, hy + 7 * d); ul.quadTo(hx + hw * .6f, hy + 5 * d, hx + hw, hy + 7 * d); k.drawPath(ul, p); return b;
+            }
             boolean done = e.optBoolean("done"); int hand = hand(e.optString("by")); Random r = new Random(e.optString("id").hashCode());
             // a hand-drawn box in the margin
             p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.6f * d); p.setColor(WidgetProvider.inkOf(hand)); p.setAlpha(done ? 130 : 210); p.setStrokeCap(Paint.Cap.ROUND);

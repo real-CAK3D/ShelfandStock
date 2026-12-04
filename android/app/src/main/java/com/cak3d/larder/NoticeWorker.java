@@ -99,7 +99,9 @@ final class NoticeWorker {
             if (data != null && !data.optString("to").isEmpty() && !me.equals(data.optString("to"))) continue;
             boolean urgent = "request".equals(kind) && p.getBoolean("shopping", false);
             if (urgent && MainActivity.inFront) continue; // the open app chimes on its own
-            notify(ctx, (int) (r.getLong("id") % 100000), urgent ? "Added to your list" : "Shelf & Stock", r.optString("text"), urgent && p.getBoolean("shopSound", true));
+            int nid = (int) (r.getLong("id") % 100000); String title = urgent ? "Added to your list" : "note".equals(kind) ? "Message from " + WidgetProvider.name(WidgetProvider.data(ctx), r.optString("by_member"), "the house") : "Shelf & Stock";
+            RepeatReceiver.begin(ctx, nid, title, r.optString("text"), kind);
+            notify(ctx, nid, title, r.optString("text"), urgent && p.getBoolean("shopSound", true));
         }
 
         // 2) "the list closes soon" reminders
@@ -122,13 +124,21 @@ final class NoticeWorker {
         p.edit().putLong("lastId", maxId).putString("trips", keep.toString()).apply();
     }
 
+    static long[] pattern(String v) { return "off".equals(v) ? null : "short".equals(v) ? new long[]{0, 120} : "long".equals(v) ? new long[]{0, 500, 150, 500} : "sos".equals(v) ? new long[]{0, 120, 80, 120, 80, 120, 80, 400} : new long[]{0, 200, 100, 200}; }
     static void notify(Context c, int id, String title, String text) { notify(c, id, title, text, false); }
 
     // loud: on the shopper's phone, a sound and a buzz that's hard to miss
     static void notify(Context c, int id, String title, String text, boolean loud) {
         NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
-        if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null)
-            nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Household", NotificationManager.IMPORTANCE_DEFAULT));
+        // Android fixes a channel's vibration when it's made, so each choice in Settings has its own and the others are removed
+        String vib = "normal"; try { vib = new JSONObject(prefs(c).getString("kinds", "{}")).optString("vib", "normal"); } catch (Exception ignored) { }
+        String mine = CHANNEL + "-" + vib;
+        if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(mine) == null) {
+            for (NotificationChannel old : nm.getNotificationChannels()) if (old.getId().equals(CHANNEL) || (old.getId().startsWith(CHANNEL + "-") && !old.getId().equals(mine))) nm.deleteNotificationChannel(old.getId());
+            NotificationChannel ch = new NotificationChannel(mine, "Household", "off".equals(vib) ? NotificationManager.IMPORTANCE_DEFAULT : NotificationManager.IMPORTANCE_HIGH);
+            long[] pat = pattern(vib); ch.enableVibration(pat != null); if (pat != null) ch.setVibrationPattern(pat);
+            nm.createNotificationChannel(ch);
+        }
         if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL_LOUD) == null) {
             NotificationChannel ch = new NotificationChannel(CHANNEL_LOUD, "Added while you're shopping", NotificationManager.IMPORTANCE_HIGH);
             ch.enableVibration(true);
@@ -136,10 +146,12 @@ final class NoticeWorker {
             nm.createNotificationChannel(ch);
         }
         PendingIntent pi = PendingIntent.getActivity(c, 0, new Intent(c, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP), PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-        Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, loud ? CHANNEL_LOUD : CHANNEL) : new Notification.Builder(c);
+        Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, loud ? CHANNEL_LOUD : mine) : new Notification.Builder(c);
+        if (Build.VERSION.SDK_INT < 26 && pattern(vib) != null) b.setVibrate(pattern(vib));
         if (loud && Build.VERSION.SDK_INT < 26) b.setDefaults(Notification.DEFAULT_SOUND | Notification.DEFAULT_VIBRATE).setPriority(Notification.PRIORITY_HIGH);
         b.setSmallIcon(R.drawable.ic_stat).setContentTitle(title).setContentText(text)
-                .setStyle(new Notification.BigTextStyle().bigText(text)).setAutoCancel(true).setContentIntent(pi);
+                .setStyle(new Notification.BigTextStyle().bigText(text)).setAutoCancel(true).setContentIntent(pi).setDeleteIntent(RepeatReceiver.seen(c, id));
+        if (RepeatReceiver.active(c, id)) b.addAction(new Notification.Action.Builder(null, "Got it", RepeatReceiver.seen(c, id)).build());
         try { nm.notify(id, b.build()); } catch (SecurityException ignored) { }
     }
 }

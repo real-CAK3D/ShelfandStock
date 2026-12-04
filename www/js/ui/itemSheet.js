@@ -24,7 +24,7 @@ export function locationSelect(selected, name = 'sectionId') {
 }
 
 // what goes onto the shopping list from an item: what it is exactly, and where it's bought
-const listInfo = it => ({ name: it.name, foodId: it.foodId, unit: it.unit, brand: it.brand || '', kind: it.kind || '', size: it.size || '', store: it.store || '' });
+const listInfo = it => ({ itemId: it.id, name: it.name, foodId: it.foodId, unit: it.unit, brand: it.brand || '', kind: it.kind || '', size: it.size || '', store: it.store || '' });
 const who2 = id => state.members?.find(m => m.id === id)?.name || '';
 // "Bought at Hannaford for $3.49 · Nov 1 · Andrew"
 const boughtLine = (x, dateKey = 'added') => [x.store && `at ${esc(x.store)}`, x.price != null && x.price !== '' && `for ${money(Number(x.price))}`, x[dateKey] && fmtDate(x[dateKey]), who2(x.by || x.boughtBy) && esc(who2(x.by || x.boughtBy))].filter(Boolean).join(' · ');
@@ -154,7 +154,7 @@ export function showItem(id) {
       b.querySelector('[data-a=good]')?.addEventListener('click', () => { stillGood(it.id); haptic(); close(); toast(`We’ll check again in ${it.reorderDays} days`, { icon: '👍' }); });
       b.querySelector('[data-a=pace]')?.addEventListener('click', () => { close(); paceSheet(it.id, () => state.items.some(x => x.id === it.id) && showItem(it.id)); });
       b.querySelector('[data-a=subs]').onclick = () => subsSheet({ foodId: it.foodId, name: it.name });
-      b.querySelector('[data-a=list]').onclick = e => { const added = addToList({ ...listInfo(it), reason: 'Restock' }); toast(added ? 'Added to shopping list' : 'Already on your list', { icon: '🛒' }); haptic(); };
+      b.querySelector('[data-a=list]').onclick = () => { haptic(); import('./listadd.js').then(m => m.listSheet({ item: state.items.find(x => x.id === it.id) || it })); };
       b.querySelector('[data-a=edit]').onclick = async () => { if (await held()) return; close(); editItem(structuredClone(it)); };
       b.querySelector('[data-a=move]').onclick = async () => { if (await held()) return; moveItem(it, close); };
       b.querySelector('[data-a=where]').onclick = () => { close(); actions.revealItem(it.id); };

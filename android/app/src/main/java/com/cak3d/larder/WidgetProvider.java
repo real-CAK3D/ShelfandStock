@@ -51,7 +51,7 @@ public class WidgetProvider extends AppWidgetProvider {
     public void onReceive(Context c, Intent in) {
         String a = in.getAction();
         if (TOGGLE.equals(a)) { toggle(c, in.getStringExtra("id")); return; }
-        if (SEEN.equals(a)) { prefs(c).edit().putLong("widgetSeen", System.currentTimeMillis()).apply(); refresh(c); return; }
+        if (SEEN.equals(a)) { RepeatReceiver.stopAll(c); prefs(c).edit().putLong("widgetSeen", System.currentTimeMillis()).apply(); refresh(c); return; }
         if (FETCH.equals(a)) { fetchLater(c); return; }
         super.onReceive(c, in);
     }
@@ -150,6 +150,7 @@ public class WidgetProvider extends AppWidgetProvider {
     }
     private static String names(JSONArray a) { if (a == null) return ""; StringBuilder b = new StringBuilder(); for (int i = 0; i < a.length() && i < 4; i++) b.append(i > 0 ? ", " : "").append(a.optString(i)); return b.toString(); }
     private static String name(JSONObject w, String id) { JSONArray m = w.optJSONArray("members"); if (m != null) for (int i = 0; i < m.length(); i++) if (id.equals(m.optJSONObject(i).optString("id"))) return m.optJSONObject(i).optString("n"); return ""; }
+    static String name(JSONObject w, String id, String def) { String n = name(w, id); return n.isEmpty() ? def : n; }
     static int color(Context c, String kind) {
         String def = "note".equals(kind) ? "#e5352b" : "new".equals(kind) ? "#2f7df6" : "trip".equals(kind) ? "#f2c200" : "atstore".equals(kind) ? "#22b455" : "low".equals(kind) ? "#ff8a1f" : "#a24be0";
         try { return Color.parseColor(new JSONObject(prefs(c).getString("lights", "{}")).getJSONObject(kind).getString("c")); } catch (Exception e) { return Color.parseColor(def); }

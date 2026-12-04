@@ -61,6 +61,7 @@
             <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Keeps the shopping list widget up to date while the screen is on" />
         </service>
         <receiver android:name=".LiveService$Boot" android:exported="false"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED" /><action android:name="android.intent.action.MY_PACKAGE_REPLACED" /></intent-filter></receiver>
+        <receiver android:name=".RepeatReceiver" android:exported="false" />
         <service android:name=".WidgetRows" android:permission="android.permission.BIND_REMOTEVIEWS" android:exported="false" />
         <service android:name=".ShoppingService" android:exported="false" android:foregroundServiceType="dataSync" />
         <service android:name=".NoticeJobService" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false" />

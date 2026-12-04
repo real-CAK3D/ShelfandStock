@@ -9,7 +9,7 @@ import { iso } from './data/holidays.js';
 const KEY = 'shelfstock.state';
 const OLD_KEY = 'larder.state'; // before the rename to Shelf & Stock
 const VERSION = 18;
-export const APP_VERSION = '1.23.0'; // shown in Settings; android/app/build.gradle's versionName matches it
+export const APP_VERSION = '1.24.0'; // shown in Settings; android/app/build.gradle's versionName matches it
 
 // Who is signed in on this phone (see services/people.js); read directly to avoid an import cycle.
 export const who = () => { try { return localStorage.getItem('shelfstock.session'); } catch { return null; } };
@@ -149,7 +149,7 @@ function cleanFacts(f) {
 }
 export function sanitize(s) {
   for (const i of s.items || []) { i.emoji = cleanEmoji(i.emoji); if (i.image) i.image = cleanImg(i.image); if (i.labelPics) i.labelPics = cleanPics(i.labelPics); if (i.facts) i.facts = cleanFacts(i.facts); }
-  for (const e of s.shopping || []) if (e.emoji != null) e.emoji = cleanEmoji(e.emoji, '🛒');
+  for (const e of s.shopping || []) { if (e.emoji != null) e.emoji = cleanEmoji(e.emoji, '🛒'); if (e.image) e.image = cleanImg(e.image); }
   for (const e of s.events || []) if (e.emoji != null) e.emoji = cleanEmoji(e.emoji, '🍽️');
   for (const r of s.recipes || []) { r.emoji = cleanEmoji(r.emoji, '🍲'); if (r.image) r.image = cleanImg(r.image); if (r.url) r.url = /^https:\/\/[^\s"'<>`]+$/i.test(r.url) ? r.url : ''; }
   for (const m of s.members || []) { m.emoji = cleanEmoji(m.emoji, '⭐'); m.color = cleanColor(m.color); if (m.photo) m.photo = cleanImg(m.photo); }
@@ -249,7 +249,7 @@ const QUIET = new Set(['sync', 'prefs', 'undo', 'tour', 'photos', 'boot', 'live'
 const recKey = h => `${h.ts}|${h.type}|${h.name}|${h.by}`;
 const shot = () => ({ rec: Object.fromEntries(UNDO_KEYS.map(k => [k, new Map((state[k] || []).map(x => [x.id, JSON.stringify(x)]))])), fav: JSON.stringify(state.favorites || []), zones: JSON.stringify(state.zones), hist: new Set((state.history || []).map(recKey)) });
 let seenShot = null, undone = [], redone = [], openEntry = null;
-const WHAT = { 'item-add': 'Added', 'list-add': 'Put on the list', 'item-remove': 'Removed', 'list-del': 'Took off the list', 'list-clear': 'Cleared the list', 'event-save': 'Planned', 'event-remove': 'Unplanned', 'recipe-save': 'Saved recipe', 'recipe-new': 'Saved recipe', 'item-save': 'Edited', 'item-pull': 'Moved', 'item-restock': 'Restocked', 'list-check': 'Checked off', 'list-stock': 'Put away', 'item-date': 'Changed the date on', fav: 'Favorite', pet: 'Edited', pace: 'Changed', receipt: 'Receipt', 'item-buysoon': 'Buy soon', 'item-checked': 'Still good' };
+const WHAT = { 'item-add': 'Added', 'list-add': 'Put on the list', 'item-remove': 'Removed', 'list-del': 'Took off the list', 'list-clear': 'Cleared the list', 'event-save': 'Planned', 'event-remove': 'Unplanned', 'recipe-save': 'Saved recipe', 'recipe-new': 'Saved recipe', 'item-save': 'Edited', 'item-pull': 'Moved', 'item-restock': 'Restocked', 'list-check': 'Crossed off', 'list-edit': 'Changed', 'list-stock': 'Put away', 'item-date': 'Changed the date on', fav: 'Favorite', pet: 'Edited', pace: 'Changed', receipt: 'Receipt', 'item-buysoon': 'Buy soon', 'item-checked': 'Still good' };
 function nameChange(diff, why, hist) {
   const names = [...new Set(diff.map(d => { const x = JSON.parse(d.after || d.before); return x.name || x.title || x.code || ''; }).filter(Boolean))];
   const who1 = names.length > 2 ? `${names.slice(0, 2).join(', ')} +${names.length - 2}` : names.join(', ');
@@ -857,7 +857,36 @@ export function recipeMatch(r, servings = r.servings) {
 
 // ---------- shopping ----------
 
+// the thing in the house a line on the list means: the one picked, else the same food (same brand first), else the same name
+export function entryItem(e) {
+  if (e.itemId) { const x = state.items.find(i => i.id === e.itemId); if (x) return x; }
+  const b = (e.brand || '').toLowerCase(), n = (e.name || '').toLowerCase();
+  const same = state.items.filter(i => i.name.toLowerCase() === n || (e.foodId && i.foodId === e.foodId));
+  return same.find(i => b && (i.brand || '').toLowerCase() === b) || same.find(i => i.name.toLowerCase() === n) || same.find(i => i.image) || same[0] || null;
+}
 export function addToList(entry) {
+  // a particular thing from the house: its own name, picture, brand and size go on the line
+  const it = entry.itemId ? state.items.find(i => i.id === entry.itemId) : null;
+  if (it) {
+    let added = false;
+    update(s => {
+      const store = entry.anyStore ? '' : storeName(entry.store || it.store) || usualStore(it.foodId, it.name), open = s.shopping.filter(x => !x.done);
+      const dup = open.find(x => x.itemId === it.id) || open.find(x => !x.itemId && !x.brand && (it.foodId ? x.foodId === it.foodId : x.name.toLowerCase() === it.name.toLowerCase()));
+      const what = { itemId: it.id, name: it.name, brand: it.brand || '', kind: it.kind || '', size: it.size || '', image: it.image || '', emoji: it.emoji };
+      if (dup) {
+        const was = !!dup.itemId; Object.assign(dup, what);
+        if (entry.reason && dup.reasons.includes(entry.reason)) return;
+        if (entry.reason) dup.reasons.push(entry.reason);
+        if (entry.qty) dup.qty = was || dup.unit === it.unit ? Math.round((Number(dup.qty) + Number(entry.qty)) * 100) / 100 : entry.qty;
+        dup.unit = it.unit; if (entry.store || entry.anyStore) { dup.store = store; dup.aisle = aisleAt(store, it.foodId, it.name); } if (entry.note) dup.note = entry.note;
+        return;
+      }
+      added = true;
+      s.history.push({ ts: Date.now(), by: who(), type: 'requested', name: it.name, foodId: it.foodId || null, cat: it.cat });
+      s.shopping.push({ id: uid(), by: who(), ...what, foodId: it.foodId || null, cat: it.cat, store, aisle: aisleAt(store, it.foodId, it.name), qty: entry.qty || 1, unit: it.unit, done: false, reasons: entry.reason ? [entry.reason] : [], added: today(), note: entry.note || '' });
+    }, 'list-add');
+    return added;
+  }
   const food = entry.foodId ? FOOD_BY_ID[entry.foodId] : matchFood(entry.name);
   const name = food?.name || entry.name;
   let added = false;
@@ -873,8 +902,8 @@ export function addToList(entry) {
     added = true;
     s.history.push({ ts: Date.now(), by: who(), type: 'requested', name, foodId: food?.id || null, cat: food?.cat || entry.cat });
     s.shopping.push({ by: who(),
-      brand: entry.brand || '', kind: entry.kind || '', size: entry.size || '', store: entry.store || usualStore(food?.id, name) || '',
-      aisle: aisleAt(entry.store || usualStore(food?.id, name), food?.id, name),
+      brand: entry.brand || '', kind: entry.kind || '', size: entry.size || '', image: entry.image || '', store: entry.anyStore ? '' : entry.store || usualStore(food?.id, name) || '',
+      aisle: entry.anyStore ? '' : aisleAt(entry.store || usualStore(food?.id, name), food?.id, name),
       id: uid(), name, foodId: food?.id || null, cat: food?.cat || entry.cat || 'pantry',
       emoji: food?.emoji || entry.emoji || '🛒', qty: entry.qty || 1, unit: entry.unit || food?.unit || 'ea',
       done: false, reasons: entry.reason ? [entry.reason] : [], added: today(), note: entry.note || '',
@@ -887,7 +916,7 @@ export function addToList(entry) {
 export function checkOffToStock(id, { store = '' } = {}) {
   const e = state.shopping.find(x => x.id === id);
   if (!e) return null;
-  const existing = matchingItem(e.foodId, e.unit, e.brand, e.kind, e.name);
+  const existing = (e.itemId && state.items.find(i => i.id === e.itemId)) || matchingItem(e.foodId, e.unit, e.brand, e.kind, e.name);
   const where = store || myTripStore() || '';
   const paid = where ? priceInfo(e.foodId, e.name).byStore.find(p => p.store === where)?.price ?? null : null;
   let it;
@@ -1014,11 +1043,11 @@ export function suggestions() {
     // a thing kept in several spots speaks once, for all of them: none here but some in the laundry isn't "out"
     if (!isLead(it)) continue;
     const key = it.foodId || it.name.toLowerCase(), gq = groupQty(it), soon = gq > 0 ? foodRunsOutIn(it) : null;
-    if (it.buySoon) push(key, { name: it.name, foodId: it.foodId, emoji: it.emoji, unit: it.unit, qty: 1, reason: 'You marked this to buy soon', icon: '🔜' }, true);
-    else if (isLow(it)) push(key, { name: it.name, foodId: it.foodId, emoji: it.emoji, unit: it.unit, qty: Math.max(1, Number(it.minQty) * 2 - Number(it.qty)), reason: 'Running low', icon: '📉' });
-    else if (gq === 0) push(key, { name: it.name, foodId: it.foodId, emoji: it.emoji, unit: it.unit, qty: 1, reason: 'Out of stock', icon: '🚫' });
+    if (it.buySoon) push(key, { name: it.name, foodId: it.foodId, emoji: it.emoji, unit: it.unit, qty: 1, itemId: it.id, reason: 'You marked this to buy soon', icon: '🔜' }, true);
+    else if (isLow(it)) push(key, { name: it.name, foodId: it.foodId, emoji: it.emoji, unit: it.unit, qty: Math.max(1, Number(it.minQty) * 2 - Number(it.qty)), itemId: it.id, reason: 'Running low', icon: '📉' });
+    else if (gq === 0) push(key, { name: it.name, foodId: it.foodId, emoji: it.emoji, unit: it.unit, qty: 1, itemId: it.id, reason: 'Out of stock', icon: '🚫' });
     else if (reorderDue(it)) push(key, { name: it.name, foodId: it.foodId, itemId: it.id, emoji: it.emoji, unit: it.unit, qty: 1, reason: `Time to check: every ${it.reorderDays} days`, icon: '🔁', group: 'check' });
-    else if (soon != null && soon <= 7) push(key, { name: it.name, foodId: it.foodId, emoji: it.emoji, unit: it.unit, qty: 1, reason: soon === 0 ? 'About gone at the rate you use it' : `Runs out in about ${soon} day${soon === 1 ? '' : 's'} at your pace`, icon: '⏳' });
+    else if (soon != null && soon <= 7) push(key, { name: it.name, foodId: it.foodId, emoji: it.emoji, unit: it.unit, qty: 1, itemId: it.id, reason: soon === 0 ? 'About gone at the rate you use it' : `Runs out in about ${soon} day${soon === 1 ? '' : 's'} at your pace`, icon: '⏳' });
   }
   // Upcoming plan (next 14 days)
   const horizon = addDays(today(), 14);
@@ -1036,7 +1065,7 @@ export function suggestions() {
     const key = it.foodId || it.name.toLowerCase(), st = itemStatus(it);
     if (['today', 'soon'].includes(st.key) && it.cat !== 'leftovers') push(key, { name: it.name, foodId: it.foodId, emoji: it.emoji, unit: it.unit, qty: 1, reason: st.days === 0 ? 'Goes bad today — use it or replace it' : `Goes bad in ${st.days}d — use it or replace it`, icon: '⏰', group: 'perish' });
     // a restock level or a check-in on it means you've said when you want to hear about it
-    else if (isLead(it) && groupQty(it) === 1 && (it.minQty == null || it.minQty === '') && !it.reorderDays && ['ea', 'dozen', 'gal', 'loaf', 'jar', 'bottle', 'carton', 'bag', 'box', 'can', 'pack'].includes(it.unit) && FOOD_BY_ID[it.foodId] && !GEAR_CATS.has(it.cat) && !['household', 'spices', 'leftovers', 'storage'].includes(it.cat)) push(key, { name: it.name, foodId: it.foodId, emoji: it.emoji, unit: it.unit, qty: 1, reason: 'Only 1 left', icon: '🪫', group: 'few' });
+    else if (isLead(it) && groupQty(it) === 1 && (it.minQty == null || it.minQty === '') && !it.reorderDays && ['ea', 'dozen', 'gal', 'loaf', 'jar', 'bottle', 'carton', 'bag', 'box', 'can', 'pack'].includes(it.unit) && FOOD_BY_ID[it.foodId] && !GEAR_CATS.has(it.cat) && !['household', 'spices', 'leftovers', 'storage'].includes(it.cat)) push(key, { name: it.name, foodId: it.foodId, emoji: it.emoji, unit: it.unit, qty: 1, itemId: it.id, reason: 'Only 1 left', icon: '🪫', group: 'few' });
   }
   // Things you buy often but don't have
   const freq = {};

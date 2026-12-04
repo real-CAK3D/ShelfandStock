@@ -3,6 +3,7 @@
 // then real products online, and whatever was typed can always be added as it is.
 
 import { state, subsFor, setSubs, swapToSub } from '../store.js';
+import { pic, houseHits } from './listadd.js';
 import { searchFoods, FOOD_BY_ID } from '../data/foods.js';
 import { searchProducts } from '../services/off.js';
 import { esc, attr, icon, openSheet, toast, haptic } from './dom.js';
@@ -22,7 +23,7 @@ function ourOwn(q) {
 }
 
 // input: the box; onPick({ name, foodId, emoji, cat, unit, brand, size, typed })
-export function attachPicker(input, onPick, { online = true } = {}) {
+export function attachPicker(input, onPick, { online = true, house = false } = {}) {
   const box = document.createElement('div');
   box.className = 'pick-list';
   box.hidden = true;
@@ -33,8 +34,9 @@ export function attachPicker(input, onPick, { online = true } = {}) {
     const mine = ourOwn(q), names = new Set([...mine, ...foods].map(x => x.name.toLowerCase()));
     const exact = names.has(q.toLowerCase());
     const label = [...new Set(web.map(p => p.name.toLowerCase()))].map(n => web.find(p => p.name.toLowerCase() === n)).filter(p => !names.has(p.name.toLowerCase())).slice(0, 6);
-    hits = [...(exact ? [] : [{ name: q, typed: true, emoji: '✏️', note: 'Add it just like this' }]), ...mine, ...foods, ...label];
-    box.innerHTML = hits.map((h, i) => `<button type="button" class="pick-row" data-pick="${i}"><span class="em">${h.image ? `<img src="${attr(h.image)}" alt="">` : h.emoji || '🛒'}</span><span class="t"><b>${esc(h.name)}</b>${h.note ? `<small>${esc(h.note)}</small>` : ''}</span></button>`).join('')
+    const ours = house ? houseHits(q) : [];
+    hits = [...ours, ...(exact ? [] : [{ name: q, typed: true, emoji: '✏️', note: 'Add it just like this' }]), ...mine, ...foods, ...label];
+    box.innerHTML = hits.map((h, i) => `<button type="button" class="pick-row" data-pick="${i}"><span class="em">${h.image ? pic(h, 'pick-pic') : h.emoji || '🛒'}</span><span class="t"><b>${esc(h.name)}</b>${h.note ? `<small>${esc(h.note)}</small>` : ''}</span></button>`).join('')
       + (looking ? '<div class="pick-more">Looking online…</div>' : '');
     box.hidden = !hits.length;
   };

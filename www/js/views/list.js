@@ -17,6 +17,7 @@ import { recallMatches, recallSheet } from '../services/recalls.js';
 import { unitPriceSheet } from '../ui/unitprice.js';
 import { inSeason } from '../data/inseason.js';
 import { recipeEditor } from './recipes.js';
+import { entryPic, listSheet, restockBoard } from '../ui/listadd.js';
 
 const ORDER = CATEGORIES.map(c => c.id);
 let morePerish = false, moreRestock = false; // the suggestion lists start short
@@ -38,11 +39,12 @@ export function render(root) {
   const hand = e => Math.max(0, (state.members || []).findIndex(m => m.id === e.by)) % 4;
   const row = e => `<div class="lrow hand-${hand(e)} ${e.done ? 'done' : ''} ${!e.done && isLate(e) ? 'late' : ''}" data-id="${e.id}">
           <button class="cb" data-check="${e.id}" aria-label="Check ${attr(e.name)}">${icon('check')}</button>
-          <span class="lt" style="${tint(e.cat)}"><b><span class="lem">${e.emoji}</span>${esc(e.name)}${recalled.has(e.id) ? ' <span class="pill bad" title="Possible recall">⚠️ recall</span>' : ''}</b>${what(e) || e.aisle ? `<small class="l-what">${e.aisle ? `<span class="aisle-pill">${/^\d/.test(e.aisle) ? 'Aisle ' : ''}${esc(e.aisle)}</span> ` : ''}${esc(what(e))}</small>` : ''}${e.reasons?.length || e.by ? `<small>${e.by ? `<span class="by">${avatar(memberById(e.by), 16)} ${esc(firstName(e.by))}</span>${e.reasons?.length ? ' · ' : ''}` : ''}${esc((e.reasons || []).join(' · '))}</small>` : ''}
+          <button class="l-pic" data-edit="${e.id}" aria-label="Change ${attr(e.name)}">${entryPic(e, 'lthumb')}</button>
+          <span class="lt" style="${tint(e.cat)}"><b>${esc(e.name)}${recalled.has(e.id) ? ' <span class="pill bad" title="Possible recall">⚠️ recall</span>' : ''}</b>${what(e) || e.aisle ? `<small class="l-what">${e.aisle ? `<span class="aisle-pill">${/^\d/.test(e.aisle) ? 'Aisle ' : ''}${esc(e.aisle)}</span> ` : ''}${esc(what(e))}</small>` : ''}${e.reasons?.length || e.by ? `<small>${e.by ? `<span class="by">${avatar(memberById(e.by), 16)} ${esc(firstName(e.by))}</span>${e.reasons?.length ? ' · ' : ''}` : ''}${esc((e.reasons || []).join(' · '))}</small>` : ''}
           ${!e.aisle && !e.done ? `<button class="l-sub" data-setstore="${e.id}">📍 ${e.store ? `Find the aisle at ${esc(e.store)}` : 'Add an aisle or section'}</button>` : ''}
           ${e.done ? '' : (() => { const subs = subsFor(e.foodId, e.name); return `<button class="l-sub" data-subs="${e.id}">🔁 ${subs.length ? `or ${esc(subs.map(s => s.name).join(', or '))}` : 'If it’s not there…'}</button>`; })()}
           ${byStore ? '' : `<button class="l-store" data-setstore="${e.id}">${e.store ? `${storeEmoji(e.store)} ${esc(e.store)}` : '＋ store'}</button>`}${byStore ? `<button class="l-store" data-setstore="${e.id}" aria-label="Move to another store">⇄</button>` : ''}</span>
-          <span class="lq">${fmtQty(e.qty)} ${esc(e.unit)}${(() => { const pi = priceInfo(e.foodId, e.name), here = e.store && pi.byStore.find(p => p.store === e.store), c = pi.cheapest; return here ? `<small style="display:block;font-size:11px;color:var(--sage)">${money(here.price)}${c && c.store !== e.store && c.price < here.price ? ` · ${money(c.price)} ${esc(c.store)}` : ''}</small>` : c ? `<small style="display:block;font-size:11px;color:var(--sage)">${money(c.price)} ${esc(c.store)}</small>` : ''; })()}</span>
+          <span class="lq"><button class="l-qty ${Number(e.qty) > 1 ? 'many' : ''}" data-edit="${e.id}" aria-label="Change how many">${Number(e.qty) > 1 ? '×' : ''}${fmtQty(e.qty)} ${esc(e.unit === 'ea' ? '' : e.unit)}</button>${(() => { const pi = priceInfo(e.foodId, e.name), here = e.store && pi.byStore.find(p => p.store === e.store), c = pi.cheapest; return here ? `<small style="display:block;font-size:11px;color:var(--sage)">${money(here.price)}${c && c.store !== e.store && c.price < here.price ? ` · ${money(c.price)} ${esc(c.store)}` : ''}</small>` : c ? `<small style="display:block;font-size:11px;color:var(--sage)">${money(c.price)} ${esc(c.store)}</small>` : ''; })()}</span>
           <button class="icon-btn" style="width:32px;height:32px;color:var(--ink-3);background:none;border:0" data-del="${e.id}" aria-label="Remove">${icon('close')}</button>
         </div>`;
   const sugg = suggestions();
@@ -52,7 +54,7 @@ export function render(root) {
   const recalls = recallMatches(), recalled = new Set(recalls.flatMap(r => r.hits.filter(h => h.it.where === 'list').map(h => h.it.id)));
   const onList = new Set(open.filter(e => !e.done).map(e => e.foodId));
   const season = inSeason().map(id => FOOD_BY_ID[id]).filter(f => f && !onList.has(f.id));
-  const suggRow = s => `<div class="sugg" style="${tint(FOOD_BY_ID[s.foodId]?.cat)}"><span class="em" style="width:40px;height:40px;border-radius:11px;display:grid;place-items:center">${s.emoji}</span><span class="t"><b>${esc(s.name)}</b><small>${s.icon} ${esc(s.reason)}</small></span><button class="btn btn-ghost btn-sm" data-sugg="${sugg.indexOf(s)}">${icon('plus')}</button></div>`;
+  const suggRow = s => `<div class="sugg" style="${tint(FOOD_BY_ID[s.foodId]?.cat)}">${entryPic(s, 'lthumb')}<span class="t"><b>${esc(s.name)}</b><small>${s.icon} ${esc(s.reason)}</small></span><button class="btn btn-ghost btn-sm" data-sugg="${sugg.indexOf(s)}">${icon('plus')}</button></div>`;
   root.innerHTML = `
     ${tripBannerHTML()}
     <div data-live>${liveStripHTML()}</div>
@@ -61,6 +63,7 @@ export function render(root) {
     <div class="row" style="margin:8px 12px 0;gap:8px"><button class="btn btn-ghost btn-sm grow" data-unitprice>⚖️ Which is cheaper?</button><button class="btn btn-ghost btn-sm grow" data-recipephoto>📖 Recipe photo</button><button class="btn btn-ghost btn-sm grow ${recalls.length ? 'recall-btn' : ''}" data-recalls>🛡️ ${recalls.length ? `${recalls.length} recall${recalls.length > 1 ? 's' : ''} to check` : 'Recalls'}</button></div>
     <div class="row" style="margin:8px 12px 0;gap:8px"><button class="btn btn-ghost btn-sm grow" data-fromcart>🛒 List from a cart</button><button class="btn btn-ghost btn-sm grow" data-fillcart>📤 Fill a pickup cart</button></div>
     <div class="row" style="margin:8px 12px 0;gap:8px"><button class="btn btn-ghost btn-sm grow" data-note>📣 Message the house</button><button class="btn btn-ghost btn-sm grow" data-lights>💡 List widget</button></div>
+    <button class="btn btn-brass btn-block" style="margin:8px 12px 0;width:calc(100% - 24px)" data-board>🧺 Restock from pictures</button>
     <div class="addbar" data-tour="list-add"><input class="input" placeholder="Add to list… (e.g. 2 lb apples)" data-new autocomplete="off"><button class="btn btn-brass" data-addnew aria-label="Add">${icon('plus')}</button></div>
     ${checks.length ? `<div class="section-title"><h2>Time to check</h2></div><p class="small muted" style="margin:-6px 16px 8px">You asked to be reminded about these. Running low, or still good?</p><div class="stagger">${checks.map(s => `<div class="sugg" style="${tint(FOOD_BY_ID[s.foodId]?.cat)}"><span class="em" style="width:40px;height:40px;border-radius:11px;display:grid;place-items:center">${s.emoji}</span><span class="t"><b>${esc(s.name)}</b><small>${s.icon} ${esc(s.reason)}</small></span><button class="btn btn-ghost btn-sm" data-stillgood="${s.itemId}">Still good</button><button class="btn btn-sage btn-sm" data-sugg="${sugg.indexOf(s)}">Buy</button></div>`).join('')}</div>` : ''}
     ${sugg.length ? `<div class="chips" style="margin-top:8px">${sugg.filter(x => x.group !== 'check').slice(0, 8).map(x => `<button class="chip" data-sugg="${sugg.indexOf(x)}" title="${attr(x.reason)}">${x.emoji} ${esc(x.name)} <span class="n">${x.icon}</span></button>`).join('')}</div>` : ''}
@@ -83,6 +86,10 @@ export function render(root) {
   const addNew = (picked = null) => {
     const v = inp.value.trim(); if (!v) return;
     picker.hide();
+    if (picked && (picked.itemId || (!picked.typed && (picked.image || picked.foodId)))) { // a known thing: how many, and where
+      const a = v.match(/^(\d*\.?\d+)\s/), item = picked.itemId && state.items.find(i => i.id === picked.itemId); inp.value = ''; inp.blur();
+      return listSheet({ ...(item ? { item } : { pick: picked }), qty: a ? Number(a[1]) : null });
+    }
     const m = v.match(/^(\d*\.?\d+)\s*(lb|lbs|oz|gal|dozen|ea|can|cans|bag|bags|box|jar|pack|bottle)?\s+(.+)$/i);
     const amount = m ? { qty: Number(m[1]), unit: m[2] ? m[2].toLowerCase().replace(/s$/, '') : undefined } : {};
     const details = picked && !picked.typed ? { foodId: picked.foodId || undefined, emoji: picked.emoji, cat: picked.cat, unit: picked.unit, brand: picked.brand, size: picked.size } : {};
@@ -90,7 +97,7 @@ export function render(root) {
     haptic(); toast(added ? 'Added' : 'Already on the list — bumped the amount', { icon: '📝' });
     setTimeout(() => $('[data-new]')?.focus(), 50);
   };
-  const picker = attachPicker(inp, addNew);
+  const picker = attachPicker(inp, addNew, { house: true });
   $('[data-addnew]', root).onclick = () => addNew();
   inp.onkeydown = e => { if (e.key === 'Enter') addNew(); };
 
@@ -111,6 +118,8 @@ export function render(root) {
     if (e.target.closest('[data-moreperish]')) { morePerish = !morePerish; return render(root); }
     if (e.target.closest('[data-morerestock]')) { moreRestock = !moreRestock; return render(root); }
     if (e.target.closest('[data-fromcart]')) return cartFlow();
+    const ed = e.target.closest('[data-edit]'); if (ed) { const x = state.shopping.find(y => y.id === ed.dataset.edit); if (x) return listSheet({ entry: x }); }
+    if (e.target.closest('[data-board]')) return restockBoard();
     if (e.target.closest('[data-note]')) return import('../ui/note.js').then(m => m.noteSheet());
     if (e.target.closest('[data-lights]')) return import('../ui/note.js').then(m => m.lightSheet());
     if (e.target.closest('[data-fillcart]')) return fillCartSheet();
@@ -161,7 +170,7 @@ function shopMode() {
   openSheet({
     cls: 'shop-full',
     title: '🛒 Shopping',
-    html: `<div class="shop-prog" data-prog></div>
+    html: `<div class="shop-prog" data-prog></div><div class="chips" data-shopstores style="margin:0 0 6px"></div>
       <div class="shop-rows" data-rows></div>
       <div class="pick-host row shop-add"><input class="input grow" data-shopnew placeholder="Add something…" autocomplete="off"><button class="btn btn-brass" data-shopadd aria-label="Add">${icon('plus')}</button></div>
       <button class="btn btn-sage btn-block" data-shopdone>✅ Done shopping</button>`,
@@ -171,22 +180,29 @@ function shopMode() {
       const line = e => {
         const late = !e.done && isLate(e), subs = subsFor(e.foodId, e.name), what = [e.brand, e.kind, e.size].filter(Boolean).join(' · ');
         return `<div class="shop-row hand-${Math.max(0, (state.members || []).findIndex(m => m.id === e.by)) % 4} ${e.done ? 'done' : ''} ${late ? 'late' : ''}" role="button" tabindex="0" data-tap="${e.id}">
-          <span class="shop-box">${e.done ? icon('check') : ''}</span>
+          <span class="shop-box">${e.done ? icon('check') : ''}</span>${entryPic(e, 'shop-pic')}
           <span class="shop-t"><b>${esc(e.name)}</b>
             ${late ? `<small class="shop-new">🔔 Just added${e.by ? ` by ${esc(firstName(e.by))}` : ''}</small>` : ''}
             ${what ? `<small>${esc(what)}</small>` : ''}
             ${subs.length && !e.done ? `<small>🔁 or ${esc(subs.map(s => s.name).join(', or '))}</small>` : ''}</span>
           ${e.aisle && !e.done ? `<span class="aisle-pill">${/^\d/.test(e.aisle) ? 'Aisle ' : ''}${esc(e.aisle)}</span>` : ''}
-          <span class="shop-q">${fmtQty(e.qty)} ${esc(e.unit)}</span>
+          <span class="shop-q ${Number(e.qty) > 1 ? 'many' : ''}">${Number(e.qty) > 1 ? '×' : ''}${fmtQty(e.qty)} ${esc(e.unit === 'ea' ? '' : e.unit)}</span>
           ${e.done ? '' : `<button class="shop-sub" data-subfor="${e.id}" aria-label="Substitutes for ${attr(e.name)}">🔁</button>`}
         </div>`;
       };
+      // one store at a time, or all of them under their own headings; starts on the store you're at
+      let only = (() => { const here = storeName(currentStore()?.name || myTripStore() || ''); return here && state.shopping.some(e => storeName(e.store) === here) ? here : null; })();
       const draw = () => {
-        const all = state.shopping, left = all.filter(e => !e.done);
-        const walk = (x, y) => { const a = aisleOrder(x.aisle), c = aisleOrder(y.aisle); return storeName(x.store).localeCompare(storeName(y.store)) || a[0] - c[0] || a[1] - c[1] || a[2].localeCompare(c[2]); };
+        const names = [...new Set(state.shopping.map(e => storeName(e.store)))].sort((x, y) => !x ? 1 : !y ? -1 : x.localeCompare(y));
+        if (only != null && !names.includes(only)) only = null;
+        b.querySelector('[data-shopstores]').innerHTML = names.length < 2 ? '' : [null, ...names].map(s => { const n = state.shopping.filter(e => !e.done && (s == null || storeName(e.store) === s)).length; return `<button class="chip ${s === only ? 'on' : ''}" data-so="${s == null ? '*' : attr(s)}">${s == null ? 'All stores' : s ? `${storeEmoji(s)} ${esc(s)}` : 'Anywhere'} <span class="n">${n}</span></button>`; }).join('');
+        b.querySelectorAll('[data-so]').forEach(x => x.onclick = () => { only = x.dataset.so === '*' ? null : x.dataset.so; haptic(); draw(); });
+        const all = state.shopping.filter(e => only == null || storeName(e.store) === only || (only && !storeName(e.store))), left = all.filter(e => !e.done);
+        const walk = (x, y) => { const a = aisleOrder(x.aisle), c = aisleOrder(y.aisle); return (!storeName(x.store) - !storeName(y.store)) || storeName(x.store).localeCompare(storeName(y.store)) || a[0] - c[0] || a[1] - c[1] || a[2].localeCompare(c[2]); };
         const late = left.filter(isLate), rest = left.filter(e => !isLate(e)).sort(walk), done = all.filter(e => e.done);
         b.querySelector('[data-prog]').innerHTML = `<b>${done.length} of ${all.length}</b> crossed off<i style="width:${all.length ? Math.round(done.length / all.length * 100) : 0}%"></i>`;
-        rows.innerHTML = all.length ? [...late, ...rest, ...done].map(line).join('') : '<div class="empty"><span class="big">📝</span>Nothing on the list yet.</div>';
+        let at = null; const head = e => { const s = storeName(e.store); if (names.length < 2 || s === at) return ''; at = s; return `<div class="shop-store">${s ? `${storeEmoji(s)} ${esc(s)}` : 'Anywhere'}</div>`; };
+        rows.innerHTML = all.length ? [...late.map(line), ...rest.map(e => head(e) + line(e)), ...(done.length && names.length > 1 ? ['<div class="shop-store">Crossed off</div>'] : []), ...done.map(line)].join('') : '<div class="empty"><span class="big">📝</span>Nothing on the list yet.</div>';
       };
       rows.onclick = e => {
         const sb = e.target.closest('[data-subfor]');
@@ -196,10 +212,10 @@ function shopMode() {
       const inp = b.querySelector('[data-shopnew]');
       const add = picked => {
         const v = (picked?.name || inp.value).trim(); if (!v) return;
-        addToList({ name: v, ...(picked && !picked.typed ? { foodId: picked.foodId || undefined, emoji: picked.emoji, cat: picked.cat, unit: picked.unit } : {}) });
+        if (picked?.itemId) addToList({ itemId: picked.itemId, qty: 1 }); else addToList({ name: v, ...(picked && !picked.typed ? { foodId: picked.foodId || undefined, emoji: picked.emoji, cat: picked.cat, unit: picked.unit } : {}) });
         inp.value = ''; pick.hide(); haptic();
       };
-      const pick = attachPicker(inp, add, { online: false });
+      const pick = attachPicker(inp, add, { online: false, house: true });
       b.querySelector('[data-shopadd]').onclick = () => add();
       inp.onkeydown = e => { if (e.key === 'Enter') add(); };
       b.querySelector('[data-shopdone]').onclick = () => {
