@@ -7,6 +7,7 @@ import { state, subscribe } from '../store.js';
 import { syncInfo, pull, onSyncChange } from './sync.js';
 import { me } from './people.js';
 import { currentStore, onHere } from './stores.js';
+import { brainChannel, brainEvent } from './brain.js';
 
 const URL = 'https://rmshsswlodfvdffnlqdy.supabase.co';
 const KEY = 'sb_publishable__aWybeZVozOcTHsjHq9jGg_HrQXqSpU';
@@ -57,14 +58,16 @@ async function connectNow() {
       })
       .on('broadcast', { event: 'act' }, ({ payload: p }) => { feed.unshift(p); feed = feed.slice(0, 25); emit(); window.dispatchEvent(new CustomEvent('shelfstock:live-act', { detail: p })); })
       .on('broadcast', { event: 'changed' }, () => pull())
-      .subscribe(s => { if (s === 'SUBSCRIBED') retrack(); });
+      .on('broadcast', { event: 'ai-here' }, ({ payload: p }) => brainEvent('ai-here', p))
+      .on('broadcast', { event: 'ai-reply' }, ({ payload: p }) => brainEvent('ai-reply', p))
+      .subscribe(s => { if (s !== 'SUBSCRIBED') return; retrack(); const ch = channel; brainChannel((event, p) => ch.send({ type: 'broadcast', event, payload: p })); });
   } catch { channel = null; }
   emit();
 }
 
 async function disconnect() {
   if (channel) { try { await client.removeChannel(channel); } catch { } }
-  channel = null; channelCode = null; online = []; emit();
+  channel = null; channelCode = null; online = []; brainChannel(null); emit();
 }
 
 export function startLive() {

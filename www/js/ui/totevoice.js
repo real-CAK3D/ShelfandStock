@@ -1,7 +1,7 @@
 // Choosing Tote's voice, and connecting his optional AI helper.
 import { openSheet, esc, attr, toast, haptic, $ } from './dom.js';
 import { voicePrefs, setVoice, voices, speak, stopSpeaking, canSpeak, CHARACTERS } from '../services/voice.js';
-import { brainPrefs, setBrain, brainOn, testBrain } from '../services/brain.js';
+import { brainWanted, setBrainWanted, brainHere, brainOn, testBrain } from '../services/brain.js';
 
 const HELLO = 'Hi, I’m Tote! What’s for dinner?';
 const region = l => { try { return new Intl.DisplayNames([navigator.language || 'en'], { type: 'region' }).of(l.replace('_', '-').split('-')[1]) || l; } catch { return l; } };
@@ -17,7 +17,7 @@ export function voiceSheet() {
     onMount: async b => {
       if (!canSpeak()) return;
       const mark = () => { const p = voicePrefs(); b.querySelectorAll('[data-when] [data-v]').forEach(x => x.classList.toggle('on', x.dataset.v === p.when)); b.querySelectorAll('[data-char] [data-v]').forEach(x => x.classList.toggle('on', x.dataset.v === p.character)); $('[data-rate]', b).value = p.rate; $('[data-pitch]', b).value = p.pitch; b.querySelectorAll('[data-voice]').forEach(x => x.classList.toggle('sel', x.dataset.voice === p.name)); };
-      const ears = voicePrefs().ears || 'phone'; b.querySelectorAll('[data-ears] [data-v]').forEach(x => { x.classList.toggle('on', x.dataset.v === ears); x.onclick = () => { if (x.dataset.v === 'nukebox' && !brainOn()) return toast('Connect nukebox first: hold Tote, AI helper', { icon: '🖥️' }); setVoice({ ears: x.dataset.v }); haptic(); b.querySelectorAll('[data-ears] [data-v]').forEach(y => y.classList.toggle('on', y === x)); }; });
+      const ears = voicePrefs().ears || 'phone'; b.querySelectorAll('[data-ears] [data-v]').forEach(x => { x.classList.toggle('on', x.dataset.v === ears); x.onclick = () => { if (x.dataset.v === 'nukebox' && !brainOn()) return toast('nukebox isn’t answering right now', { icon: '🖥️' }); setVoice({ ears: x.dataset.v }); haptic(); b.querySelectorAll('[data-ears] [data-v]').forEach(y => y.classList.toggle('on', y === x)); }; });
       const hear = () => { speak(HELLO); window.__tote?.react?.('wave', 'happy', HELLO); };
       b.querySelectorAll('[data-when] [data-v]').forEach(x => x.onclick = () => { setVoice({ when: x.dataset.v }); haptic(); if (x.dataset.v === 'off') stopSpeaking(); mark(); });
       b.querySelectorAll('[data-char] [data-v]').forEach(x => x.onclick = () => { const c = CHARACTERS.find(y => y[0] === x.dataset.v); setVoice({ character: c[0], rate: c[2], pitch: c[3] }); haptic(); mark(); hear(); });
@@ -34,15 +34,17 @@ export function voiceSheet() {
 }
 
 export function brainSheet() {
-  const p = brainPrefs();
   openSheet({
     title: '🧠 Tote’s AI helper',
-    html: `<p class="small muted" style="margin-top:0">Optional. Uses your own Ollama on nukebox, so it’s free and private. It helps with odd phrasing and cooking questions. Needs Tailscale on this phone.</p>
-      <label class="field"><span>Address</span><input class="input" type="url" data-url value="${attr(p.url)}" placeholder="https://nukebox….ts.net:…"></label><label class="field"><span>Key</span><input class="input" type="password" data-key value="${attr(p.token)}" autocomplete="off"></label>
-      <div class="row" style="gap:8px"><button class="btn btn-ghost grow" data-off>Turn off</button><button class="btn btn-brass grow" data-ok>Save and test</button></div><p class="small" data-out></p>`,
-    onMount: (b, close) => {
-      $('[data-off]', b).onclick = () => { setBrain({ url: '', token: '' }); close(); toast('AI helper is off', { icon: '🧠' }); };
-      $('[data-ok]', b).onclick = async () => { setBrain({ url: $('[data-url]', b).value.trim(), token: $('[data-key]', b).value.trim() }); const o = $('[data-out]', b); if (!brainOn()) { o.textContent = 'It needs an https address and the key.'; return; } o.textContent = 'Trying it… the first answer can take half a minute.'; try { const r = await testBrain(); o.textContent = `Connected! It says: ${r.text}`; } catch (e) { o.textContent = `Couldn’t reach it (${e.message}). Is Tailscale on?`; } };
+    html: `<p class="small muted" style="margin-top:0">Runs on the house computer (nukebox), for everyone in the household. Free, private, nothing to set up. It helps with odd phrasing and cooking questions.</p>
+      <div class="irow" style="padding:10px 12px"><span class="t"><b data-st></b><small data-sub style="white-space:normal"></small></span></div>
+      <label class="row" style="margin:12px 0;gap:10px"><span class="toggle"><input type="checkbox" data-on ${brainWanted() ? 'checked' : ''}><i></i></span><span>Let Tote use it on this phone</span></label>
+      <button class="btn btn-brass btn-block" data-try>Try it</button><p class="small" data-out></p>`,
+    onMount: b => {
+      const draw = () => { if (!b.isConnected) return removeEventListener('brain:here', draw); $('[data-st]', b).textContent = brainHere() ? '🟢 nukebox is on' : '⚪ nukebox isn’t answering'; $('[data-sub]', b).textContent = brainHere() ? 'Ready.' : 'Tote still works, just without the AI. Needs Household sync and the house computer on.'; };
+      draw(); setTimeout(draw, 2500); addEventListener('brain:here', draw);
+      $('[data-on]', b).onchange = e => { setBrainWanted(e.target.checked); haptic(); };
+      $('[data-try]', b).onclick = async () => { const o = $('[data-out]', b); o.textContent = 'Asking… the first answer can take half a minute.'; try { const r = await testBrain(); o.textContent = `It says: ${r.text}`; draw(); } catch (e) { o.textContent = `No answer (${e.message}).`; } };
     },
   });
 }

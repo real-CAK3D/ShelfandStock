@@ -7,8 +7,10 @@ import { actions } from '../router.js';
 const SLIDES = [
   { art: '🏡', orbit: ['🥛', '🥕', '🧀', '🍞', '🥫', '🍎'], title: 'Welcome to Shelf & Stock', body: 'Your whole house in your pocket: the kitchen, the bathroom, the basement shelves, the garage and the shed, down to the box.' },
   { tote: 'hi', orbit: ['💬', '🎤', '🛒', '👩‍🍳', '📅', '↩️'].map(x => x === '👩‍🍳' ? '🍳' : x), title: 'Meet Tote', body: 'Your kitchen helper. Just tell Tote: “ate 2 eggs, need bread”. Tote keeps the shelves and the list, plans meals, and talks you through recipes.' },
+  { art: '🔎', orbit: ['🧂', '🔑', '🔋', '🧯', '🎁', '🔦'], title: 'Find anything', body: '“Where’s the cinnamon?” Search shows the exact cabinet and shelf, opens it, and points right at it. Even the box in the basement.' },
   { art: '📅', orbit: ['🦃', '🎄', '🏈', '🥞', '🎂', '🌮'], title: 'Plan meals & gatherings', body: 'Put dinners and holidays on the calendar. Shelf & Stock checks your shelves and builds the shopping list for you.' },
   { tote: 'yay', orbit: ['🍝', '🥗', '🍪', '🍲', '🥧', '🍳'], title: 'Cook with Tote', body: 'See what you can make right now with what you have. Then Tote reads you each step, sets the timers, and answers while your hands are full.' },
+  { art: '🛒', orbit: ['📝', '👨‍👩‍👧', '📱', '🔔', '🧾', '✅'].map(x => x === '👨‍👩‍👧' ? '👪' : x), title: 'Shop together', body: 'One list for the whole house. Anyone can add or cross off, everyone sees it right away, and it sits on your home screen like a note on the fridge.' },
   { tote: 'point', orbit: ['📷', '📦', '⏰', '✅', '🛒', '📍'], title: 'Real labels, real dates', body: 'Scan barcodes for real product labels and nutrition. Keep each batch’s printed date so “use soon” means something.' },
 ];
 

@@ -230,6 +230,7 @@ export function talkSheet(text = '') {
           d.querySelectorAll('[data-s]').forEach(x => x.onclick = () => import('../views/recipes.js').then(m => m.fromWeb(x.dataset.s)));
           if (hit && canBrowse()) import('../views/recipes.js').then(m => m.fromWeb(what ? hit[3](q) : hit[2]));
         },
+        note: r => { const m = r.to && (state.members || []).find(x => x.name.toLowerCase() === r.to); go(() => import('./note.js').then(n => n.noteSheet({ text: r.msg, to: m?.id || '' }))); },
         hello: () => bot(`<p>${pickOne(['Hi! What happened in the kitchen?', 'Hey! Tell me what you ate, or ask me anything.', 'Hello! What do you need?'])}</p>`, { move: 'bigwave' }),
         thanks: () => bot(`<p>${pickOne(['Any time!', 'That’s what I’m here for.', 'Happy to help!'])}</p>`, { move: 'bow', face: 'happy' }),
         undo: () => { const e = undoList()[0] && undoLast(); if (e) { lastUndo = null; bot(`<p>Undid: ${esc(e.label)}.</p>`); } else if (lastUndo) { const ok = lastUndo(); bot(`<p>${ok ? 'Took that back.' : 'Part of it had been changed since, so I left that alone.'}</p>`); } else bot('<p>There’s nothing to undo.</p>', { move: 'shrug' }); },

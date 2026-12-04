@@ -62,7 +62,7 @@ export function isEcho(text, words) {
 }
 export async function recordAndHear() {
   const audio = await record(); if (!audio) return '';
-  const words = houseWords(), { text = '' } = await post('/hear', { audio: b64(audio), words }, 30000);
+  const words = houseWords(), { text = '' } = await post('/hear', { task: 'hear', audio: b64(audio), words }, 30000);
   const t = String(text).replace(/\[[^\]]*\]|\([^)]*\)|♪/g, ' ').replace(/\s+/g, ' ').trim();
   return isEcho(t, words) ? '' : t.slice(0, 400);
 }

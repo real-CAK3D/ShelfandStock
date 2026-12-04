@@ -202,6 +202,7 @@ register({
   addToListFrom: (x, el) => { const ok = addToList({ ...x }); flyTo(el, '.tab[data-v=list]', x.emoji || '🛒'); haptic(); toast(ok ? `${x.name} → list` : 'Already on your list', { icon: '🛒' }); },
 });
 window.larder = actions;
+window.larderOpen = v => { if (v === 'list') { closeSheetsAll(); go('list'); } }; // the widget was tapped
 
 // Hardware back (Android wrapper calls this; returns true if something was closed).
 window.larderBack = () => {
@@ -316,4 +317,5 @@ function profileSheet() {
     receiptFlow(files.length ? { files } : { text: [got.subject, got.text].filter(Boolean).join('\n') });
   };
   window.larderShared();
+  try { if (window.LarderNative?.openedAt?.() === 'list') go('list'); } catch { }
 })();

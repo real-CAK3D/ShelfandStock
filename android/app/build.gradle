@@ -6,8 +6,8 @@ android {
         applicationId 'com.cak3d.shelfandstock'
         minSdk 24
         targetSdk 36
-        versionCode 12200
-        versionName '1.22.0'
+        versionCode 12300
+        versionName '1.23.0'
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     buildTypes { release { minifyEnabled false } }
@@ -17,6 +17,7 @@ android {
 dependencies {
     implementation 'androidx.core:core:1.13.1' // FileProvider, for camera photos
     implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22') // one Kotlin library version across ML Kit and androidx
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0' // the live list widget's connection
     // Google ML Kit text recognition through Play services: free, on the phone, offline once the model is in
     implementation 'com.google.android.gms:play-services-mlkit-text-recognition:19.0.1'
     // Google's barcode scanner screen (the one most scanner apps use) and ML Kit barcode reading on photos: free, on the phone

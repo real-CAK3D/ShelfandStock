@@ -35,7 +35,8 @@ export function render(root) {
         .map(st => { const items = open.filter(e => storeName(e.store) === st).sort((x, y) => { const a = aisleOrder(x.aisle), b2 = aisleOrder(y.aisle); return a[0] - b2[0] || a[1] - b2[1] || a[2].localeCompare(b2[2]) || aisleSort(x, y); }); return { name: st || 'Anywhere', emoji: st ? storeEmoji(st) : '🛒', items, total: st ? Math.round(items.reduce((a, e) => a + (priceInfo(e.foodId, e.name).byStore.find(p => p.store === st)?.price || 0) * (Number(e.qty) || 1), 0) * 100) / 100 : 0 }; })
     : ORDER.filter(c => groups[c]).concat(Object.keys(groups).filter(c => !ORDER.includes(c))).map(c => ({ name: catOf(c).name, emoji: catOf(c).emoji, items: groups[c], total: 0 }));
   const what = e => [e.brand, e.kind, e.size].filter(Boolean).join(' · ');
-  const row = e => `<div class="lrow ${e.done ? 'done' : ''} ${!e.done && isLate(e) ? 'late' : ''}" data-id="${e.id}">
+  const hand = e => Math.max(0, (state.members || []).findIndex(m => m.id === e.by)) % 4;
+  const row = e => `<div class="lrow hand-${hand(e)} ${e.done ? 'done' : ''} ${!e.done && isLate(e) ? 'late' : ''}" data-id="${e.id}">
           <button class="cb" data-check="${e.id}" aria-label="Check ${attr(e.name)}">${icon('check')}</button>
           <span class="lt" style="${tint(e.cat)}"><b><span class="lem">${e.emoji}</span>${esc(e.name)}${recalled.has(e.id) ? ' <span class="pill bad" title="Possible recall">⚠️ recall</span>' : ''}</b>${what(e) || e.aisle ? `<small class="l-what">${e.aisle ? `<span class="aisle-pill">${/^\d/.test(e.aisle) ? 'Aisle ' : ''}${esc(e.aisle)}</span> ` : ''}${esc(what(e))}</small>` : ''}${e.reasons?.length || e.by ? `<small>${e.by ? `<span class="by">${avatar(memberById(e.by), 16)} ${esc(firstName(e.by))}</span>${e.reasons?.length ? ' · ' : ''}` : ''}${esc((e.reasons || []).join(' · '))}</small>` : ''}
           ${!e.aisle && !e.done ? `<button class="l-sub" data-setstore="${e.id}">📍 ${e.store ? `Find the aisle at ${esc(e.store)}` : 'Add an aisle or section'}</button>` : ''}
@@ -59,6 +60,7 @@ export function render(root) {
     <button class="btn btn-sage btn-block" style="margin:8px 12px 0;width:calc(100% - 24px)" data-shopmode>🛒 ${isShopping() ? 'Back to my shopping list' : 'Start shopping (full screen)'}</button>
     <div class="row" style="margin:8px 12px 0;gap:8px"><button class="btn btn-ghost btn-sm grow" data-unitprice>⚖️ Which is cheaper?</button><button class="btn btn-ghost btn-sm grow" data-recipephoto>📖 Recipe photo</button><button class="btn btn-ghost btn-sm grow ${recalls.length ? 'recall-btn' : ''}" data-recalls>🛡️ ${recalls.length ? `${recalls.length} recall${recalls.length > 1 ? 's' : ''} to check` : 'Recalls'}</button></div>
     <div class="row" style="margin:8px 12px 0;gap:8px"><button class="btn btn-ghost btn-sm grow" data-fromcart>🛒 List from a cart</button><button class="btn btn-ghost btn-sm grow" data-fillcart>📤 Fill a pickup cart</button></div>
+    <div class="row" style="margin:8px 12px 0;gap:8px"><button class="btn btn-ghost btn-sm grow" data-note>📣 Message the house</button><button class="btn btn-ghost btn-sm grow" data-lights>💡 List widget</button></div>
     <div class="addbar" data-tour="list-add"><input class="input" placeholder="Add to list… (e.g. 2 lb apples)" data-new autocomplete="off"><button class="btn btn-brass" data-addnew aria-label="Add">${icon('plus')}</button></div>
     ${checks.length ? `<div class="section-title"><h2>Time to check</h2></div><p class="small muted" style="margin:-6px 16px 8px">You asked to be reminded about these. Running low, or still good?</p><div class="stagger">${checks.map(s => `<div class="sugg" style="${tint(FOOD_BY_ID[s.foodId]?.cat)}"><span class="em" style="width:40px;height:40px;border-radius:11px;display:grid;place-items:center">${s.emoji}</span><span class="t"><b>${esc(s.name)}</b><small>${s.icon} ${esc(s.reason)}</small></span><button class="btn btn-ghost btn-sm" data-stillgood="${s.itemId}">Still good</button><button class="btn btn-sage btn-sm" data-sugg="${sugg.indexOf(s)}">Buy</button></div>`).join('')}</div>` : ''}
     ${sugg.length ? `<div class="chips" style="margin-top:8px">${sugg.filter(x => x.group !== 'check').slice(0, 8).map(x => `<button class="chip" data-sugg="${sugg.indexOf(x)}" title="${attr(x.reason)}">${x.emoji} ${esc(x.name)} <span class="n">${x.icon}</span></button>`).join('')}</div>` : ''}
@@ -109,6 +111,8 @@ export function render(root) {
     if (e.target.closest('[data-moreperish]')) { morePerish = !morePerish; return render(root); }
     if (e.target.closest('[data-morerestock]')) { moreRestock = !moreRestock; return render(root); }
     if (e.target.closest('[data-fromcart]')) return cartFlow();
+    if (e.target.closest('[data-note]')) return import('../ui/note.js').then(m => m.noteSheet());
+    if (e.target.closest('[data-lights]')) return import('../ui/note.js').then(m => m.lightSheet());
     if (e.target.closest('[data-fillcart]')) return fillCartSheet();
     if (e.target.closest('[data-unitprice]')) return unitPriceSheet();
     if (e.target.closest('[data-recipephoto]')) return recipeEditor({ fromPhoto: true }); // read a recipe, add what's missing
@@ -166,7 +170,7 @@ function shopMode() {
       const rows = b.querySelector('[data-rows]');
       const line = e => {
         const late = !e.done && isLate(e), subs = subsFor(e.foodId, e.name), what = [e.brand, e.kind, e.size].filter(Boolean).join(' · ');
-        return `<div class="shop-row ${e.done ? 'done' : ''} ${late ? 'late' : ''}" role="button" tabindex="0" data-tap="${e.id}">
+        return `<div class="shop-row hand-${Math.max(0, (state.members || []).findIndex(m => m.id === e.by)) % 4} ${e.done ? 'done' : ''} ${late ? 'late' : ''}" role="button" tabindex="0" data-tap="${e.id}">
           <span class="shop-box">${e.done ? icon('check') : ''}</span>
           <span class="shop-t"><b>${esc(e.name)}</b>
             ${late ? `<small class="shop-new">🔔 Just added${e.by ? ` by ${esc(firstName(e.by))}` : ''}</small>` : ''}

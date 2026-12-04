@@ -70,9 +70,7 @@ final class NoticeWorker {
 
         // 3) fresh widget from the shared kitchen
         try {
-            JSONArray pull = new JSONArray(post(p, "shelfstock_pull", new JSONObject().put("p_code", code).toString()));
-            if (pull.length() > 0) p.edit().putString("widget", widgetFrom(pull.getJSONObject(0).getJSONObject("state"))).apply();
-            WidgetProvider.refresh(ctx);
+            WidgetProvider.fetch(ctx);
         } catch (Exception ignored) { }
     }
 
@@ -122,26 +120,6 @@ final class NoticeWorker {
             keep.put(t);
         }
         p.edit().putLong("lastId", maxId).putString("trips", keep.toString()).apply();
-    }
-
-    // Same summary the app sends when it's open: list, what's going bad, next store run.
-    static String widgetFrom(JSONObject st) throws Exception {
-        JSONArray shop = st.optJSONArray("shopping"), items = st.optJSONArray("items");
-        JSONArray list = new JSONArray(), exp = new JSONArray();
-        int open = 0;
-        if (shop != null) for (int i = 0; i < shop.length(); i++) {
-            JSONObject e = shop.getJSONObject(i);
-            if (e.optBoolean("done")) continue;
-            if (open++ < 7) list.put(e.optString("emoji") + " " + e.optString("name"));
-        }
-        String today = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
-        String soon = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date(System.currentTimeMillis() + 3 * 86400000L));
-        if (items != null) for (int i = 0; i < items.length() && exp.length() < 4; i++) {
-            JSONObject it = items.getJSONObject(i);
-            String d = it.optString("expires", "");
-            if (!d.isEmpty() && !"null".equals(d) && d.compareTo(soon) <= 0) exp.put(it.optString("emoji") + " " + it.optString("name") + (d.compareTo(today) < 0 ? " · expired" : " · use soon"));
-        }
-        return new JSONObject().put("list", list).put("more", Math.max(0, open - list.length())).put("exp", exp).put("trip", "").toString();
     }
 
     static void notify(Context c, int id, String title, String text) { notify(c, id, title, text, false); }

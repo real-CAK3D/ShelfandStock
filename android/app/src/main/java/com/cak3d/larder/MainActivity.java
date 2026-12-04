@@ -198,6 +198,7 @@ public class MainActivity extends Activity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        if ("list".equals(intent.getStringExtra("open")) && web != null) web.evaluateJavascript("window.larderOpen && window.larderOpen('list')", null);
         if (readShare(intent) && web != null) web.evaluateJavascript("window.larderShared && window.larderShared()", null);
     }
 
@@ -262,6 +263,10 @@ public class MainActivity extends Activity {
 
     // Native helpers the web app uses when present (window.LarderNative).
     private class Bridge {
+        // which screen the widget asked for, once
+        @JavascriptInterface
+        public String openedAt() { Intent i = getIntent(); String s = i == null ? null : i.getStringExtra("open"); if (i != null) i.removeExtra("open"); return s == null ? "" : s; }
+
         // Whatever was shared into the app since the page last asked (JSON: images as base64 JPEG, text), once.
         @JavascriptInterface
         public String takeShared() { String s = sharedJson; sharedJson = null; return s == null ? "" : s; }
@@ -405,7 +410,13 @@ public class MainActivity extends Activity {
         public void updateWidget(String json) {
             NoticeWorker.prefs(MainActivity.this).edit().putString("widget", json).apply();
             WidgetProvider.refresh(MainActivity.this);
+            runOnUiThread(() -> LiveService.start(MainActivity.this));
         }
+
+        @JavascriptInterface
+        public void widgetLights(String json) { NoticeWorker.prefs(MainActivity.this).edit().putString("lights", json).apply(); WidgetProvider.refresh(MainActivity.this); }
+        @JavascriptInterface
+        public void liveWidget(boolean on) { NoticeWorker.prefs(MainActivity.this).edit().putBoolean("liveWidget", on).apply(); runOnUiThread(() -> { if (on) LiveService.start(MainActivity.this); else stopService(new Intent(MainActivity.this, LiveService.class)); }); }
 
         // Out shopping: listen for list additions in the background and keep the screen on while the list is up.
         @JavascriptInterface

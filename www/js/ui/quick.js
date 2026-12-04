@@ -202,6 +202,7 @@ function question(t) {
 function statement(p) {
   let m;
   if (/^(hi|hello|hey|yo|good (?:morning|afternoon|evening))$/.test(p) || !p) return { kind: 'hello' };
+  if ((m = p.match(/^(?:tell|message|text|let|ask|remind) (everyone|everybody|the house|the family|\w+) (?:to |that |know (?:that )?)?(.+)$/)) && (/^(every|the )/.test(m[1]) || (state.members || []).some(x => x.name.toLowerCase() === m[1]))) return { kind: 'note', to: /^(every|the )/.test(m[1]) ? '' : m[1], msg: m[2].charAt(0).toUpperCase() + m[2].slice(1) };
   if (/^(thanks|thank you|thx|good job|nice|awesome|great)\b/.test(p)) return { kind: 'thanks' };
   if (/^(undo|take that back|never ?mind that|oops)\b/.test(p)) return { kind: 'undo' };
   // off the list
@@ -250,6 +251,7 @@ const VERB = "plan|move|cancel|cook|used|use|ate|had|bought|got|finished|ran|thr
 // Everything that was said, as steps to do or questions to answer
 export function understand(text) {
   const t = tidy(text), bare = t.replace(/\?+$/, '');
+  if (/^(?:tell|message|text|ask|remind|let) (?!me\b|us\b)/.test(bare)) { const n = statement(bare); if (n?.kind === 'note') return [n]; }
   const pl = planTalk(bare) || cookTalk(bare); if (pl) return [pl];
   const q = question(t);
   if (q) return [q];

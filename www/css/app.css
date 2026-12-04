@@ -1,4 +1,8 @@
 /* Larder — wood-grain kitchen UI */
+@font-face { font-family: 'Hand0'; src: url(../fonts/hand-caveat.ttf); font-weight: 400 700; font-display: swap; }
+@font-face { font-family: 'Hand1'; src: url(../fonts/hand-reenie.ttf); font-display: swap; }
+@font-face { font-family: 'Hand2'; src: url(../fonts/hand-shadows.ttf); font-display: swap; }
+@font-face { font-family: 'Hand3'; src: url(../fonts/hand-gochi.ttf); font-display: swap; }
 @font-face { font-family: 'Fraunces'; src: url(../fonts/fraunces-latin-400-normal.woff2) format('woff2'); font-weight: 400; font-display: swap; }
 @font-face { font-family: 'Fraunces'; src: url(../fonts/fraunces-latin-600-normal.woff2) format('woff2'); font-weight: 600; font-display: swap; }
 @font-face { font-family: 'Fraunces'; src: url(../fonts/fraunces-latin-700-normal.woff2) format('woff2'); font-weight: 700; font-display: swap; }
@@ -563,8 +567,10 @@ button.where-banner { font: inherit; }
 .lrow.done .cb svg { opacity: 1; transform: none; }
 .lrow .lt { flex: 1; min-width: 0; padding-left: 16px; }
 .lrow .lt b { font-weight: 600; font-size: 15.5px; display: block; font-family: Fraunces, Georgia, serif; position: relative; width: fit-content; max-width: 100%; }
-.lrow .lt b::after { content: ''; position: absolute; left: -2px; right: -2px; top: 55%; height: 2px; background: var(--ink-2); transform: scaleX(0); transform-origin: left; transition: transform .35s var(--ease); }
-.lrow.done .lt b::after { transform: scaleX(1); }
+.lrow .lt b::after { content: ''; position: absolute; left: -6px; right: -8px; top: 8%; height: 92%; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 30' preserveAspectRatio='none'%3E%3Cpath d='M2 17 C 30 9 50 20 78 12 S 130 18 160 10 S 190 15 198 12 M196 18 C 160 22 140 12 110 19 S 50 14 6 22 M8 13 C 50 18 90 8 130 16 S 180 18 194 14' fill='none' stroke='%23d8232a' stroke-opacity='.78' stroke-width='3.4' stroke-linecap='round'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; clip-path: inset(0 100% 0 0); transition: clip-path .45s var(--ease); pointer-events: none; }
+.lrow.done .lt b::after { clip-path: inset(-4px -4px -4px 0); }
+.lrow .lt b { font-size: 23px; line-height: 1.15; font-weight: 400; color: #23408e; }
+.hand-0 .lt b, .hand-0 .shop-t b { font-family: 'Hand0', cursive; } .hand-1 .lt b, .hand-1 .shop-t b { font-family: 'Hand1', cursive; color: #222; font-size: 25px; } .hand-2 .lt b, .hand-2 .shop-t b { font-family: 'Hand2', cursive; color: #1f6b3a; font-size: 20px; } .hand-3 .lt b, .hand-3 .shop-t b { font-family: 'Hand3', cursive; color: #7a2b8f; font-size: 21px; }
 .lrow .lt small { font-size: 12px; color: var(--ink-3); display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lrow .lq { font-size: 13px; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
 .lrow.leaving { transform: translateX(110%); opacity: 0; max-height: 0; min-height: 0; padding-top: 0; padding-bottom: 0; }
@@ -1131,6 +1137,9 @@ a.cart-walk, a.cart-walk:visited { text-decoration: none; color: var(--ink); }
 .tour-on .undo-btn { display: none; }
 @media (min-width: 700px) { .undo-btn { right: calc(50% - 260px + 18px); } }
 .tote-coming { position: fixed; inset: 0; z-index: 400; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: rgba(30,16,6,.55); color: #fff4e2; font: 600 18px Fraunces, Georgia, serif; } .tote-coming img { width: 150px; animation: wTote 1.2s ease-in-out infinite; }
+.hand-0 .lt b { font-weight: 600; }
+.shop-row .shop-t b { position: relative; width: fit-content; max-width: 100%; font-weight: 400; font-size: 27px; color: #23408e; text-decoration: none !important; } .shop-row.hand-1 .shop-t b { font-size: 29px; } .shop-row.hand-2 .shop-t b, .shop-row.hand-3 .shop-t b { font-size: 24px; } .shop-row.hand-0 .shop-t b { font-weight: 600; }
+.shop-row .shop-t b::after { content: ''; position: absolute; left: -6px; right: -8px; top: 5%; height: 95%; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 30' preserveAspectRatio='none'%3E%3Cpath d='M2 17 C 30 9 50 20 78 12 S 130 18 160 10 S 190 15 198 12 M196 18 C 160 22 140 12 110 19 S 50 14 6 22 M8 13 C 50 18 90 8 130 16 S 180 18 194 14' fill='none' stroke='%23d8232a' stroke-opacity='.78' stroke-width='3.4' stroke-linecap='round'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat; clip-path: inset(0 100% 0 0); transition: clip-path .4s var(--ease); pointer-events: none; } .shop-row.done .shop-t b::after { clip-path: inset(-4px -4px -4px 0); }
 /* cooking with Tote */
 .cook-sheet .sheet-body { display: flex; flex-direction: column; height: 86vh; overflow: hidden; }
 .cook-top { display: flex; align-items: center; gap: 10px; } .cook-bar { flex: 1; min-width: 0; } .cook-bar b { font: 600 20px Fraunces, Georgia, serif; }
