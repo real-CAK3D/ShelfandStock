@@ -43,7 +43,7 @@ export function startUndo() {
   let was = 0;
   const show = () => {
     const list = undoList(); btn.hidden = !list.length; if (!list.length) return;
-    if (list[0].ts !== was) { was = list[0].ts; $('span', btn).textContent = `Undo: ${list[0].label}`; btn.classList.add('wide'); clearTimeout(t); t = setTimeout(() => btn.classList.remove('wide'), 6000); }
+    if (list[0].ts !== was) { was = list[0].ts; $('span', btn).textContent = `Undo: ${list[0].label}`; btn.classList.add('wide'); clearTimeout(t); t = setTimeout(() => btn.classList.remove('wide'), 3000); }
   };
   subscribe(() => setTimeout(show, 80));
   addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.target.closest?.('input,textarea,[contenteditable]')) { e.preventDefault(); e.shiftKey ? doRedo() : doUndo(); } });
