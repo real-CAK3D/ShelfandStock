@@ -62,6 +62,10 @@ const num = w => w in NUM ? NUM[w] : Number(w);
 const DUR = new RegExp(`(?:(\\d+(?:\\.\\d+)?|${NUMRE})\\s+(?:of\\s+)?)?(day|week|month|year)s?\\b`);
 const durDays = m => Math.round((m[1] ? num(m[1]) : 1) * { day: 1, week: 7, month: 30, year: 365 }[m[2]]);
 const dateOf = s => {
+  if (/\b(today|tonight)\b/.test(s)) return today();
+  { const x = s.match(new RegExp(`\\bnext (${DOW.join('|')})\\b`)); if (x) { const now = new Date(today() + 'T12:00').getDay(), w = DOW.indexOf(x[1]); return addDays(today(), 7 - now + w); } }
+  { const x = s.match(/\bin (\d+|a|two|three) (day|week)s?\b/); if (x) return addDays(today(), num(x[1]) * (x[2] === 'week' ? 7 : 1)); }
+  { const x = s.match(/\bthe (\d{1,2})(?:st|nd|rd|th)\b/); if (x) { const t = today(), a = t.slice(0, 8) + x[1].padStart(2, '0'); return a >= t ? a : addDays(iso(new Date(Number(t.slice(0, 4)), Number(t.slice(5, 7)), Number(x[1]))), 0); } }
   let m = s.match(/(\d{1,2})\/(\d{1,2})/); const t = today(), y = Number(t.slice(0, 4)), mk = (mo, d) => { let x = iso(new Date(y, mo, d)); return x < t ? iso(new Date(y + 1, mo, d)) : x; };
   if (m) return mk(Number(m[1]) - 1, Number(m[2]));
   m = s.match(new RegExp(`\\b(${MON.map(x => x.slice(0, 3)).join('|')})[a-z]*\\.? (\\d{1,2})`)); if (m) return mk(MON.findIndex(x => x.startsWith(m[1])), Number(m[2]));
@@ -85,6 +89,42 @@ export function whenOf(s, past = false) {
   if ((m = s.match(/\b(?:today|tonight)\b/))) return { from: t, to: t, text: m[0] };
   m = s.match(new RegExp(`\\b(?:for |in |over |during )?(?:the |these )?(?:(past|last|next|another|coming) )?${DUR.source}(?: or so)?`));
   if (m && (m[1] || m[2] || /\bfor\b/.test(m[0]))) { const n = durDays([0, m[2], m[3]]); return past || /past|last/.test(m[1] || '') ? { from: addDays(t, -n), to: addDays(t, -1), text: m[0] } : { from: t, to: addDays(t, n - 1), text: m[0] }; }
+  return null;
+}
+
+// ---------- meal plans ----------
+const WHEN = `(?:on |for |this |next |the )*(?:today|tonight|tomorrow(?: night)?|${DOW.join('|')}|(?:${MON.map(x => x.slice(0, 3)).join('|')})[a-z]* \\d{1,2}(?:st|nd|rd|th)?|\\d{1,2}\\/\\d{1,2}|in (?:\\d+|a|two|three) (?:day|week)s?|the \\d{1,2}(?:st|nd|rd|th))(?:'s| night)?`;
+const slotOf = s => { const m = s.match(/\b(breakfast|brunch|lunch|snack|dinner|supper|dessert)s?\b/); return m ? { brunch: 'Breakfast', supper: 'Dinner' }[m[1]] || m[1][0].toUpperCase() + m[1].slice(1) : ''; };
+const unplan = s => s.replace(new RegExp(`\\b${WHEN}`, 'g'), ' ').replace(/\b(?:for|as|at|on)? ?(?:my |our |the )?(?:breakfast|brunch|lunch|snack|dinner|supper|dessert)\b/g, ' ').replace(/\b(?:to|on|for|from|in) (?:the |my |our )?(?:meal )?(?:plan|calendar|schedule|menu)\b/g, ' ').replace(/\s+/g, ' ').trim().replace(/^(?:we'?re (?:having|making|cooking|eating)|we'?ll (?:have|make))\s+/, '').replace(/^(?:some|the|a|an|to have|having|to make)\s+/, '').replace(/^(?:something|anything|plan|meals?)$/, '').replace(/\s+(?:on|for|at|to)$/, '');
+function spanOf(s) { // a stretch of days to plan
+  const t = today(), dow = new Date(t + 'T12:00').getDay(); let m;
+  if (/\bnext (?:two|2|couple(?: of)?) weeks\b|\b(?:two|2) weeks\b|fortnight/.test(s)) return { from: t, days: 14 };
+  if (/\bnext week\b/.test(s)) return { from: addDays(t, 7 - dow), days: 7 };
+  if (/\bweekend\b/.test(s)) return { from: dow === 0 ? t : addDays(t, 6 - dow), days: dow === 0 ? 1 : 2 };
+  if (/\b(?:rest of the|this|the|our|a) week\b|\bweek\b/.test(s)) return { from: t, days: /rest of/.test(s) ? 7 - dow : 7 };
+  if ((m = s.match(/\b(\d+|two|three|four|five|six|seven|ten) days\b/))) return { from: t, days: Math.min(21, num(m[1])) };
+  return null;
+}
+function planTalk(s) {
+  if (/^what (?:do|can) we have for (?:breakfast|lunch|dinner|supper)$/.test(s)) return { kind: 'recipes', foods: [], type: slotOf(s).toLowerCase() };
+  const q = /^(what|when|which|do we|did we|show|any)/.test(s), date = new RegExp(`\\b${WHEN}`).test(s) ? dateOf(s) : null, slot = slotOf(s), span = spanOf(s); let m;
+  if (/\b(shop|shopping|groceries|buy|get|need)\b.*\b(?:for )?(?:the |our |my )?(?:meal ?plan|planned meals|meals|plan)\b/.test(s) && !/^plan\b/.test(s)) return { kind: 'planshop', ...(span || { from: today(), days: 14 }) };
+  if (/\b(?:what'?s|what is|what are|what do|show|anything|when)\b/.test(s) && (date || span || /\b(planned|meal plan|menu)\b/.test(s)) && /\b(plan|planned|menu|having|eating|cooking|making|dinners?|lunch(?:es)?|breakfasts?|supper|meals?|for)\b/.test(s) && !/\bwith\b|\b(buy|bad|expir|low|should|can)\b/.test(s)) return { kind: 'planq', from: date || span?.from || today(), days: date ? 1 : span?.days || 14, slot };
+  if (q) return null;
+  if (/^(?:plan|fill|make|auto ?plan|schedule|give me)\b/.test(s) && span && !date && /\b(meals?|dinners?|lunch(?:es)?|breakfasts?|week|days|plan)\b/.test(s)) return { kind: 'planweek', ...span, slot: slot || 'Dinner' };
+  if (/^plan\b/.test(s) && /\b(meals?|dinners?)$/.test(s) && !date) return { kind: 'planweek', from: today(), days: 7, slot: slot || 'Dinner' };
+  if ((m = s.match(new RegExp(`^(?:move|push|reschedule|switch|bump)\\s+(.+?)\\s+(?:to|until|till|back to|for)\\s+(${WHEN}.*)$`)))) { const to = dateOf(m[2]); if (to) return { kind: 'planmove', what: unplan(m[1]), fromDate: new RegExp(`\\b${WHEN}`).test(m[1]) ? dateOf(m[1]) : null, slot: slotOf(m[1]), date: to }; }
+  if ((m = s.match(/^(?:swap|change|replace|pick something else for|something else for|different)\s+(.+)$/)) && date) { const x = m[1].match(/\b(?:with|for|to)\s+(.+)$/), w = x && unplan(x[1]); return { kind: 'planswap', date, slot, what: w && wordsOf(w).length ? w : '' }; }
+  if ((m = s.match(/^(?:cancel|unplan|remove|delete|clear|take|scratch|skip)\s+(.+)$/)) && !/\blist\b/.test(s) && (date || /\b(plan|calendar|menu|schedule)\b/.test(s))) { if (/^skip/.test(s) && !slot) return null; return { kind: 'plandrop', date, slot, what: unplan(m[1].replace(/\b(?:off|from)\b.*$/, '')) }; }
+  if (date && ((m = s.match(/^(?:plan|schedule|put|add|have|make|cook|pencil in|set)\s+(.+)$/)) || (m = s.match(/^(?:we'?re |we are |i'?m |we'?ll |we will |we can |we could |we should |we want to |i want to |we wanna |let'?s )?(?:be )?(?:having|have|eating|eat|making|make|cooking|cook|do|doing|going to have|going to make|gonna have|gonna make|do)\s+(.+)$/)) || (m = s.match(new RegExp(`^${WHEN}(?:'s)?(?: is| will be|,|:)?\\s+(.+)$`)))) && !/\blist\b|n't\b|\bnot\b/.test(s)) { const what = unplan(m[1]); if (wordsOf(what).length || recipeNamed(what)) return { kind: 'plan', date, slot: slot || 'Dinner', what }; if (/^(plan|schedule)/.test(s)) return { kind: 'planweek', from: date, days: 1, slot: slot || 'Dinner' }; }
+  return null;
+}
+function cookTalk(s) {
+  let m;
+  if ((m = s.match(/^(?:find|get|look up|search|show)(?: me| us)?\s+(?:a |an |some )?(.+?)\s*(?:recipes?)?\s+(?:on|from|at|in)\s+(all ?recipes|budget ?bytes|simply ?recipes|food ?network|bbc(?: good ?food)?|serious ?eats|taste of home|king arthur|the web|the internet|online|google)(?:\.com)?$/)) || (m = s.match(/^(?:find|look up|search)(?: me| us)?\s+(?:for )?(?:a |an |some )?(.+?)\s+(?:recipes?\s*)?(online|on the web|on google)$/)) || (m = s.match(/^(?:search|open|go to)\s+(all ?recipes)(?:\.com)?(?: for (.+))?$/) ? [0, RegExp.$2, RegExp.$1] : null)) return { kind: 'findweb', what: (m[1] || '').replace(/\brecipes?\b/g, '').trim(), site: m[2].replace(/\s/g, '') };
+  if (/^(?:keep cooking|continue cooking|resume cooking|back to cooking)$/.test(s)) return { kind: 'cook', what: '', resume: true };
+  if (/^(?:let'?s |start |help me |time to )?(?:cook(?:ing)?|make|making)(?: (?:dinner|tonight'?s dinner|tonight|lunch|breakfast|supper|it))?$/.test(s)) return { kind: 'cook', what: '' };
+  if ((m = s.match(/^(?:walk|talk|guide|take|lead)(?: me| us)? through (?:making |cooking |how to make )?(?:the |a )?(.+?)(?: recipe)?$/)) || (m = s.match(/^(?:let'?s |start |help me |i want to |we'?re ready to )?(?:cook|cooking|start making)\s+(?:the |a |some )?(.+?)(?: now| with me)?$/)) || (m = s.match(/^how (?:do|would|can) (?:i|we|you) (?:make|cook)\s+(?:the |a |some )?(.+)$/)) || (m = s.match(/^(?:teach|show)(?: me| us)? how to (?:make|cook)\s+(.+)$/))) return { kind: 'cook', what: m[1] };
   return null;
 }
 
@@ -206,16 +246,18 @@ export function recipeNamed(text) {
   return bs >= 1.3 ? best : null;
 }
 
-const VERB = "used|use|ate|had|bought|got|finished|ran|threw|tossed|are out|took|opened|out of|drank|need|made|cooked|picked up|have plenty|have enough|still have|add|remove|running low|we're|we are|we|i|i'm|skip|pause|put|get|buy";
+const VERB = "plan|move|cancel|cook|used|use|ate|had|bought|got|finished|ran|threw|tossed|are out|took|opened|out of|drank|need|made|cooked|picked up|have plenty|have enough|still have|add|remove|running low|we're|we are|we|i|i'm|skip|pause|put|get|buy";
 // Everything that was said, as steps to do or questions to answer
 export function understand(text) {
-  const t = tidy(text), q = question(t);
+  const t = tidy(text), bare = t.replace(/\?+$/, '');
+  const pl = planTalk(bare) || cookTalk(bare); if (pl) return [pl];
+  const q = question(t);
   if (q) return [q];
   const parts = t.replace(/\?+$/, '').split(new RegExp(`[;\\n]|\\.(?!\\d)|\\band then\\b|\\bthen\\b|\\balso\\b|,\\s*(?:and |but )?(?=(?:${VERB})\\b)|\\b(?:and|but) (?=(?:we |i )?(?:${VERB})\\b)`)).map(s => s?.replace(/^[ ,]+|[ ,]+$/g, '')).filter(Boolean);
   const out = []; let carry = null;
   for (const p0 of parts) {
     const p = p0.replace(/^(?:and|but|so)\s+/, '');
-    const r = question(p) || statement(p);
+    const r = planTalk(p) || cookTalk(p) || question(p) || statement(p);
     if (r) { const list = Array.isArray(r) ? r : [r]; out.push(...list); carry = list[0]; continue; }
     if (carry?.kind === 'stock') out.push(...things(p).map(x => stockStep(x, carry.act, true)));
     else if (carry?.kind === 'need') out.push(...things(p).map(x => needStep(p, x)));

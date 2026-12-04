@@ -61,11 +61,11 @@ import org.json.JSONObject;
 public class MainActivity extends Activity {
     private static final String ORIGIN = "https://appassets.androidplatform.net";
     private static final String BG = "#2A180D";
-    private static final int REQ_FILE = 1, REQ_CAM = 2, REQ_LOC = 3, REQ_SHOT = 4, REQ_PICK = 5, REQ_STORE = 6, REQ_SPEAK = 7;
+    private static final int REQ_FILE = 1, REQ_CAM = 2, REQ_LOC = 3, REQ_SHOT = 4, REQ_PICK = 5, REQ_STORE = 6, REQ_SPEAK = 7, REQ_MIC = 8, REQ_RECIPE = 9;
 
     static volatile boolean inFront = false;
     @Override protected void onResume() { super.onResume(); inFront = true; }
-    @Override protected void onPause() { inFront = false; super.onPause(); }
+    @Override protected void onPause() { inFront = false; if (ears != null) { ears.cancel(); heard("", ""); } if (tts != null) tts.stop(); super.onPause(); }
 
     private WebView web;
     private ValueCallback<Uri[]> fileCb;
@@ -430,6 +430,35 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> startActivityForResult(new Intent(MainActivity.this, StorePageActivity.class).putExtra(StorePageActivity.EXTRA_URL, url).putExtra(StorePageActivity.EXTRA_TITLE, title), REQ_STORE));
         }
 
+        // A recipe site inside the app; what comes back is the recipe card the page publishes, if Save was tapped.
+        @JavascriptInterface
+        public void openRecipePage(final String url) {
+            if (url == null || !url.startsWith("https://")) return;
+            runOnUiThread(() -> startActivityForResult(new Intent(MainActivity.this, RecipePageActivity.class).putExtra(RecipePageActivity.EXTRA_URL, url), REQ_RECIPE));
+        }
+
+        // Tote's voice: the phone's own text-to-speech.
+        @JavascriptInterface
+        public void ttsVoices() { runOnUiThread(() -> withTts(MainActivity.this::sendVoices)); }
+        @JavascriptInterface
+        public void ttsSpeak(final String text, final String voice, final float rate, final float pitch, final int id) {
+            runOnUiThread(() -> withTts(() -> say(text, voice, rate, pitch, id)));
+        }
+        @JavascriptInterface
+        public void ttsStop() { runOnUiThread(() -> { if (tts != null) tts.stop(); }); }
+
+        // Tote's ears: the phone's speech recognizer, with no popup, so it works with your hands full.
+        @JavascriptInterface
+        public void hear() {
+            runOnUiThread(() -> {
+                if (!android.speech.SpeechRecognizer.isRecognitionAvailable(MainActivity.this)) { heard("", "No speech recognizer on this phone. Use the keyboard's microphone."); return; }
+                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC);
+                else startHearing();
+            });
+        }
+        @JavascriptInterface
+        public void hearStop() { runOnUiThread(() -> { if (ears != null) { ears.cancel(); heard("", ""); } }); }
+
         // Talk to Tote: the phone's own speech box listens (it holds the microphone, the app doesn't) and the words come back.
         @JavascriptInterface
         public void listen(final String prompt) {
@@ -541,6 +570,11 @@ public class MainActivity extends Activity {
             web.evaluateJavascript("window.__storeAisleDone && window.__storeAisleDone('" + safe + "')", null);
             return;
         }
+        if (req == REQ_RECIPE) {
+            String card = result == RESULT_OK && data != null ? data.getStringExtra(RecipePageActivity.EXTRA_CARD) : null;
+            web.evaluateJavascript("window.__recipeGot && window.__recipeGot(" + JSONObject.quote(card == null ? "" : card) + ")", null);
+            return;
+        }
         if (req == REQ_SPEAK) {
             java.util.ArrayList<String> said = result == RESULT_OK && data != null ? data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS) : null;
             web.evaluateJavascript("window.__heard && window.__heard(" + JSONObject.quote(said == null || said.isEmpty() ? "" : said.get(0)) + ")", null);
@@ -595,11 +629,96 @@ public class MainActivity extends Activity {
             geoCb = null;
             return;
         }
+        if (req == REQ_MIC) {
+            if (grants.length > 0 && grants[0] == PackageManager.PERMISSION_GRANTED) startHearing();
+            else heard("", "Tote needs the microphone to hear you");
+            return;
+        }
         if (req == REQ_CAM && pendingPerm != null) {
             if (grants.length > 0 && grants[0] == PackageManager.PERMISSION_GRANTED) pendingPerm.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
             else pendingPerm.deny();
             pendingPerm = null;
         }
+    }
+
+    // ---------- Tote's voice and ears ----------
+    private android.speech.tts.TextToSpeech tts;
+    private boolean ttsReady;
+    private final java.util.ArrayList<Runnable> ttsWaiting = new java.util.ArrayList<>();
+    private android.speech.SpeechRecognizer ears;
+
+    private void withTts(Runnable r) {
+        if (ttsReady) { r.run(); return; }
+        ttsWaiting.add(r);
+        if (tts != null) return;
+        tts = new android.speech.tts.TextToSpeech(this, status -> runOnUiThread(() -> {
+            if (status == android.speech.tts.TextToSpeech.SUCCESS && tts != null) {
+                ttsReady = true;
+                tts.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
+                    @Override public void onStart(String id) { }
+                    @Override public void onDone(String id) { spoke(id); }
+                    @Override public void onError(String id) { spoke(id); }
+                    @Override public void onStop(String id, boolean interrupted) { spoke(id); }
+                });
+                for (Runnable w : ttsWaiting) w.run();
+            } else tts = null;
+            ttsWaiting.clear();
+        }));
+    }
+    private void spoke(String id) { if (id != null && id.matches("\\d{1,9}")) runOnUiThread(() -> web.evaluateJavascript("window.__ttsDone && window.__ttsDone(" + id + ")", null)); }
+    private void sendVoices() {
+        JSONArray out = new JSONArray();
+        try {
+            java.util.Set<android.speech.tts.Voice> all = tts.getVoices();
+            if (all != null) for (android.speech.tts.Voice v : all) {
+                if (v.getFeatures() != null && v.getFeatures().contains(android.speech.tts.TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)) continue;
+                out.put(new JSONObject().put("name", v.getName()).put("label", v.getName()).put("lang", v.getLocale().toLanguageTag()).put("net", v.isNetworkConnectionRequired()));
+            }
+        } catch (Exception ignored) { }
+        web.evaluateJavascript("window.__ttsVoices && window.__ttsVoices(" + JSONObject.quote(out.toString()) + ")", null);
+    }
+    private void say(String text, String voice, float rate, float pitch, int id) {
+        try {
+            android.speech.tts.Voice pick = null;
+            if (voice != null && !voice.isEmpty() && tts.getVoices() != null) for (android.speech.tts.Voice v : tts.getVoices()) if (v.getName().equals(voice)) pick = v;
+            if (pick == null) pick = tts.getDefaultVoice();
+            if (pick != null) tts.setVoice(pick);
+        } catch (Exception ignored) { }
+        tts.setSpeechRate(Math.max(.4f, Math.min(2f, rate)));
+        tts.setPitch(Math.max(.4f, Math.min(2f, pitch)));
+        if (tts.speak(text.length() > 1200 ? text.substring(0, 1200) : text, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, String.valueOf(id)) != android.speech.tts.TextToSpeech.SUCCESS) spoke(String.valueOf(id));
+    }
+    private void heard(String text, String why) { web.evaluateJavascript("window.__heard && window.__heard(" + JSONObject.quote(text) + "," + JSONObject.quote(why) + ")", null); }
+    private void startHearing() {
+        if (ears == null) {
+            ears = android.speech.SpeechRecognizer.createSpeechRecognizer(this);
+            ears.setRecognitionListener(new android.speech.RecognitionListener() {
+                private String first(Bundle b) { java.util.ArrayList<String> l = b == null ? null : b.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION); return l == null || l.isEmpty() ? "" : l.get(0); }
+                @Override public void onReadyForSpeech(Bundle p) { }
+                @Override public void onBeginningOfSpeech() { }
+                @Override public void onRmsChanged(float v) { }
+                @Override public void onBufferReceived(byte[] b) { }
+                @Override public void onEndOfSpeech() { }
+                @Override public void onError(int e) {
+                    boolean nothing = e == android.speech.SpeechRecognizer.ERROR_NO_MATCH || e == android.speech.SpeechRecognizer.ERROR_SPEECH_TIMEOUT || e == android.speech.SpeechRecognizer.ERROR_CLIENT;
+                    heard("", nothing ? "" : e == android.speech.SpeechRecognizer.ERROR_NETWORK || e == android.speech.SpeechRecognizer.ERROR_NETWORK_TIMEOUT ? "Speech needs internet right now" : "Couldn't listen. Try again.");
+                }
+                @Override public void onResults(Bundle b) { heard(first(b), ""); }
+                @Override public void onPartialResults(Bundle b) { web.evaluateJavascript("window.__hearing && window.__hearing(" + JSONObject.quote(first(b)) + ")", null); }
+                @Override public void onEvent(int t, Bundle b) { }
+            });
+        }
+        Intent i = new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        i.putExtra(android.speech.RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+        ears.startListening(i);
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (tts != null) { tts.shutdown(); tts = null; }
+        if (ears != null) { ears.destroy(); ears = null; }
+        super.onDestroy();
     }
 
     @Override

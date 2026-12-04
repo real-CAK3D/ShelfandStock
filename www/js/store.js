@@ -9,7 +9,7 @@ import { iso } from './data/holidays.js';
 const KEY = 'shelfstock.state';
 const OLD_KEY = 'larder.state'; // before the rename to Shelf & Stock
 const VERSION = 18;
-export const APP_VERSION = '1.20.1'; // shown in Settings; android/app/build.gradle's versionName matches it
+export const APP_VERSION = '1.21.0'; // shown in Settings; android/app/build.gradle's versionName matches it
 
 // Who is signed in on this phone (see services/people.js); read directly to avoid an import cycle.
 export const who = () => { try { return localStorage.getItem('shelfstock.session'); } catch { return null; } };
@@ -151,7 +151,7 @@ export function sanitize(s) {
   for (const i of s.items || []) { i.emoji = cleanEmoji(i.emoji); if (i.image) i.image = cleanImg(i.image); if (i.labelPics) i.labelPics = cleanPics(i.labelPics); if (i.facts) i.facts = cleanFacts(i.facts); }
   for (const e of s.shopping || []) if (e.emoji != null) e.emoji = cleanEmoji(e.emoji, '🛒');
   for (const e of s.events || []) if (e.emoji != null) e.emoji = cleanEmoji(e.emoji, '🍽️');
-  for (const r of s.recipes || []) { r.emoji = cleanEmoji(r.emoji, '🍲'); if (r.image) r.image = cleanImg(r.image); }
+  for (const r of s.recipes || []) { r.emoji = cleanEmoji(r.emoji, '🍲'); if (r.image) r.image = cleanImg(r.image); if (r.url) r.url = /^https:\/\/[^\s"'<>`]+$/i.test(r.url) ? r.url : ''; }
   for (const m of s.members || []) { m.emoji = cleanEmoji(m.emoji, '⭐'); m.color = cleanColor(m.color); if (m.photo) m.photo = cleanImg(m.photo); }
   for (const b of s.barcodes || []) { b.emoji = cleanEmoji(b.emoji); if (b.image) b.image = cleanImg(b.image); }
   for (const r of s.subs || []) for (const x of r.subs || []) x.emoji = cleanEmoji(x.emoji, '🛒');
@@ -237,12 +237,83 @@ export function update(fn, why = '') {
   fn(state);
   sanitize(state);
   persist();
+  remember(why);
   subs.forEach(s => s(why));
 }
+
+// ---------- undo ----------
+// What each change did to each record. Undoing puts back only the records it touched, and only where nobody
+// has changed them since, so it never tramples what someone else did meanwhile. Kept until the app closes.
+const UNDO_KEYS = ['items', 'shopping', 'events', 'recipes', 'pace', 'pets', 'trips', 'subs', 'stores', 'boxes'];
+const QUIET = new Set(['sync', 'prefs', 'undo', 'tour', 'photos', 'boot', 'live', 'seed', 'onboard', 'seen']); // not things a person did to the house
+const recKey = h => `${h.ts}|${h.type}|${h.name}|${h.by}`;
+const shot = () => ({ rec: Object.fromEntries(UNDO_KEYS.map(k => [k, new Map((state[k] || []).map(x => [x.id, JSON.stringify(x)]))])), fav: JSON.stringify(state.favorites || []), zones: JSON.stringify(state.zones), hist: new Set((state.history || []).map(recKey)) });
+let seenShot = null, undone = [], redone = [], openEntry = null;
+const WHAT = { 'item-add': 'Added', 'list-add': 'Put on the list', 'item-remove': 'Removed', 'list-del': 'Took off the list', 'list-clear': 'Cleared the list', 'event-save': 'Planned', 'event-remove': 'Unplanned', 'recipe-save': 'Saved recipe', 'recipe-new': 'Saved recipe', 'item-save': 'Edited', 'item-pull': 'Moved', 'item-restock': 'Restocked', 'list-check': 'Checked off', 'list-stock': 'Put away', 'item-date': 'Changed the date on', fav: 'Favorite', pet: 'Edited', pace: 'Changed', receipt: 'Receipt', 'item-buysoon': 'Buy soon', 'item-checked': 'Still good' };
+function nameChange(diff, why, hist) {
+  const names = [...new Set(diff.map(d => { const x = JSON.parse(d.after || d.before); return x.name || x.title || x.code || ''; }).filter(Boolean))];
+  const who1 = names.length > 2 ? `${names.slice(0, 2).join(', ')} +${names.length - 2}` : names.join(', ');
+  const h = hist[0], used = h && { used: 'Used', tossed: 'Tossed', cooked: 'Cooked', bought: 'Bought' }[h.type];
+  const d = diff[0], del = diff.length && diff.every(x => x.after == null), add = diff.length && diff.every(x => x.before == null);
+  if (!used && why === 'item-qty' && d?.before && d?.after) { const a = JSON.parse(d.before).qty, b = JSON.parse(d.after).qty; return `${who1} ${a} to ${b}`; }
+  return `${used || WHAT[why] || (del ? 'Deleted' : add ? 'Added' : 'Changed')} ${who1}`.trim();
+}
+function remember(why) {
+  const now = shot(), was = seenShot; seenShot = now;
+  if (!was || QUIET.has(why)) return;
+  const diff = [];
+  for (const k of UNDO_KEYS) {
+    const a = was.rec[k], b = now.rec[k];
+    for (const [id, v] of a) if (b.get(id) !== v) diff.push({ k, id, before: v, after: b.get(id) ?? null });
+    for (const [id, v] of b) if (!a.has(id)) diff.push({ k, id, before: null, after: v });
+  }
+  for (const k of ['fav', 'zones']) if (was[k] !== now[k]) diff.push({ k, id: k, whole: true, before: was[k], after: now[k] });
+  const hist = (state.history || []).filter(h => !was.hist.has(recKey(h)));
+  if (!diff.length && !hist.length) return;
+  // everything done in the same moment (cooking a recipe takes off ten things) is one step
+  if (openEntry) {
+    for (const d of diff) { const o = openEntry.diff.find(x => x.k === d.k && x.id === d.id); if (o) o.after = d.after; else openEntry.diff.push(d); }
+    openEntry.diff = openEntry.diff.filter(d => d.before !== d.after);
+    openEntry.hist.push(...hist.map(recKey)); openEntry.h.push(...hist); openEntry.label = nameChange(openEntry.diff.filter(d => !d.whole), openEntry.why, openEntry.h);
+    return;
+  }
+  if (!diff.length) return;
+  openEntry = { id: uid(), ts: Date.now(), why, diff, hist: hist.map(recKey), h: hist, label: diff.every(d => d.whole) ? (diff[0].k === 'zones' ? 'Changed the layout' : 'Favorite') : nameChange(diff.filter(d => !d.whole), why, hist) };
+  undone.push(openEntry); if (undone.length > 60) undone.shift();
+  redone = [];
+  setTimeout(() => { openEntry = null; }, 60);
+}
+function applyEntry(e, back) {
+  let n = 0;
+  openEntry = null;
+  update(s => {
+    for (const d of e.diff) {
+      const from = back ? d.after : d.before, to = back ? d.before : d.after;
+      if (d.whole) { const key = d.k === 'fav' ? 'favorites' : 'zones'; if (JSON.stringify(s[key] || []) === from) { s[key] = JSON.parse(to); n++; } continue; }
+      s[d.k] ||= []; const i = s[d.k].findIndex(x => x.id === d.id), cur = i >= 0 ? JSON.stringify(s[d.k][i]) : null;
+      if (cur !== from && !(cur && from && sameRecord(cur, from))) continue;
+      if (to == null) s[d.k].splice(i, 1); else if (i >= 0) s[d.k][i] = JSON.parse(to); else s[d.k].push(JSON.parse(to));
+      n++;
+    }
+    if (n) for (const h of s.history) if (e.hist.includes(recKey(h))) { if (back) h.skip = true; else delete h.skip; h.ed = Date.now(); }
+  }, 'undo');
+  return n;
+}
+// the cloud hands records back with their fields in another order
+const sameRecord = (a, b) => { const c = o => Array.isArray(o) ? o.map(c) : o && typeof o === 'object' ? Object.fromEntries(Object.keys(o).sort().map(k => [k, c(o[k])])) : o; return JSON.stringify(c(JSON.parse(a))) === JSON.stringify(c(JSON.parse(b))); };
+export function undoLast() { while (undone.length) { const e = undone.pop(); if (applyEntry(e, true)) { redone.push(e); return e; } } return null; }
+export function redoLast() { while (redone.length) { const e = redone.pop(); if (applyEntry(e, false)) { undone.push(e); return e; } } return null; }
+export function undoOne(id) { const i = undone.findIndex(e => e.id === id); if (i < 0) return null; const [e] = undone.splice(i, 1); if (!applyEntry(e, true)) return null; redone.push(e); return e; }
+export const undoList = () => undone.slice().reverse().map(({ id, ts, label }) => ({ id, ts, label }));
+export const canUndo = () => undone.length > 0;
+export const canRedo = () => redone.length > 0;
+export const justChanged = () => undone.length && Date.now() - undone.at(-1).ts < 500;
+export function startUndoLog() { seenShot = shot(); }
 
 export function replaceState(next) {
   state = { ...blank(), ...next, settings: { ...blank().settings, ...next.settings } };
   persist();
+  if (seenShot) { undone = []; redone = []; seenShot = shot(); }
   subs.forEach(s => s('replace'));
 }
 
@@ -377,7 +448,7 @@ export function setAdded(id, date) { update(s => { const it = s.items.find(x => 
 // Do something to the house in a way that can be taken back: only the records it touched are put back, and only
 // if nobody has changed them since.
 export function transact(fn) {
-  const KS = ['items', 'shopping', 'pace'], snap = () => Object.fromEntries(KS.map(k => [k, new Map((state[k] || []).map(x => [x.id, JSON.stringify(x)]))]));
+  const KS = ['items', 'shopping', 'pace', 'events', 'recipes'], snap = () => Object.fromEntries(KS.map(k => [k, new Map((state[k] || []).map(x => [x.id, JSON.stringify(x)]))]));
   const before = snap(), hist = new Set(state.history.map(histKey)), out = fn(), after = snap();
   const mine = new Set(state.history.map(histKey).filter(k => !hist.has(k)));
   return { out, undo() {

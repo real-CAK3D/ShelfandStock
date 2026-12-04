@@ -9,6 +9,7 @@ import { state, subscribe, update } from '../store.js';
 import { openSheet, esc, haptic, $ } from './dom.js';
 import { actions } from '../router.js';
 import { talkSheet } from './talk.js';
+import { speak, voicePrefs } from '../services/voice.js';
 
 const V = 'vendor/three/';
 let T, renderer, scene, camera, rig, body, face, faceTex, faceCtx, armL, armR, footL, footR, shadow, glb = null, shadowY = -.74;
@@ -529,7 +530,7 @@ export function say(text, { title, face, move, buttons = [], ms = 5200, keep = f
   bubble.hidden = false; bubble.classList.remove('out'); void bubble.offsetWidth; bubble.classList.add('in');
   bubble.querySelectorAll('[data-tb]').forEach(el => el.onclick = e => { e.stopPropagation(); haptic(); const b = buttons[Number(el.dataset.tb)]; if (!b.stay) hush(); b.run?.(); });
   pinned = keep; clearTimeout(hideT); if (!keep) hideT = setTimeout(hush, buttons.length ? Math.max(ms * 2, 11000) : ms);
-  lastTalk = Date.now(); placeBubble(); talkFor(text);
+  lastTalk = Date.now(); placeBubble(); talkFor(text); if (voicePrefs().when === 'all' && !muted) speak(title ? `${title}. ${text}` : text);
 }
 function hush() {
   clearTimeout(hideT); pinned = false;
@@ -613,6 +614,7 @@ function quickMenu(greet) {
     { label: '💬 Talk to me', primary: true, run: () => talkSheet() },
     { label: '🧭 Show me around', run: () => screenTour() },
     { label: '❓ What’s this?', run: () => document.querySelector('[data-act=help]')?.click() },
+    { label: '👩‍🍳 Cook', run: () => talkSheet('let’s cook') },
     { label: '⚙️ More', run: () => menu() },
     { label: '💡 Tip', run: tip },
     { label: '🙈 Hide', run: hideTote },
@@ -919,6 +921,12 @@ export async function startHelper() {
       const today = state.items.filter(i => Number(i.qty) > 0 && st.itemStatus(i).key === 'today');
       const pet = st.petAlerts?.() || [];
       if (today.length) say(`${today.length === 1 ? today[0].name + ' goes' : today.length + ' things go'} bad today. Want to see?`, { move: 'worried', urgent: true, buttons: [{ label: '👀 Show me', primary: true, run: () => actions.go('stock', { status: 'expiring' }) }, { label: 'Later' }] });
+      else if (await (async () => {
+        // what's planned: tomorrow's meat to thaw, tonight's dinner
+        const M = await import('../services/mealplan.js'), thaw = M.thawFor(), tonightMeal = M.mealsBetween(st.today(), st.today(), 'Dinner')[0];
+        if (thaw.length) { say(`Tomorrow is ${thaw[0].e.title}. Take the ${thaw.map(x => x.it.name).slice(0, 2).join(' and ')} out of the freezer?`, { move: 'point', urgent: true, buttons: [{ label: '📍 Show me', primary: true, run: () => actions.revealItem(thaw[0].it.id) }, { label: 'OK' }] }); return true; }
+        if (tonightMeal && new Date().getHours() >= 14) { say(`Tonight is ${tonightMeal.title}. Ready to cook?`, { move: 'celebrate', urgent: true, buttons: [{ label: '👩‍🍳 Let’s cook', primary: true, run: () => talkSheet('let’s cook') }, { label: 'Later' }] }); return true; }
+      })()) { /* said */ }
       else if (pet.length) say(`Clyde: ${pet.map(a => a.text).join(' · ')}`, { move: 'love', urgent: true, buttons: [{ label: '🐕 His page', primary: true, run: () => import('./pets.js').then(m => m.petSheet()) }, { label: 'Later' }] });
     }, 9000);
   } else if (!hidden) setTimeout(() => play('wave'), 1200);
@@ -937,6 +945,8 @@ function menu(focusAsk = false) {
         <button class="btn btn-ghost grow" data-fulltour>🗺️ Full app tour</button>
       </div>
       <div class="row wrap" style="gap:8px;margin-bottom:6px">
+        <button class="btn btn-ghost grow" data-voice>🗣️ My voice</button>
+        <button class="btn btn-ghost grow" data-brain>🧠 AI helper</button>
         <button class="btn btn-ghost grow" data-hidetote>🙈 Hide (tap the bag to call me)</button>
         <button class="btn btn-ghost grow" data-quiet>🤫 Quiet for an hour</button>
       </div>
@@ -962,6 +972,8 @@ function menu(focusAsk = false) {
       inp.addEventListener('input', () => { clearTimeout(t); t = setTimeout(run, 250); });
       inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); run(); } });
       if (focusAsk) setTimeout(() => inp.focus(), 350);
+      $('[data-voice]', b).onclick = () => import('./totevoice.js').then(m => m.voiceSheet());
+      $('[data-brain]', b).onclick = () => import('./totevoice.js').then(m => m.brainSheet());
       $('[data-talk]', b).onclick = () => { close(); setTimeout(() => talkSheet(), 320); };
       $('[data-screen]', b).onclick = () => { close(); setTimeout(screenTour, 350); };
       $('[data-fulltour]', b).onclick = () => { close(); setTimeout(() => actions.tour?.(), 350); };

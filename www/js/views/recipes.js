@@ -43,6 +43,7 @@ export function render(root, params = {}) {
     if (e.target.closest('[data-ideas]')) return runIdeas(root);
     if (e.target.closest('[data-new]')) return recipeEditor();
     if (e.target.closest('[data-newphoto]')) return recipeEditor({ fromPhoto: true });
+    if (e.target.closest('[data-fromweb]')) return webSheet();
   };
   draw(root);
 }
@@ -60,7 +61,7 @@ function draw(root) {
     const scored = pool.map(r => ({ r, m: recipeMatch(r) })).sort((a, b) => b.m.pct - a.m.pct || Number(b.m.usesExpiring) - Number(a.m.usesExpiring) || a.m.missing.length - b.m.missing.length);
     const ready = scored.filter(x => x.m.pct >= .99), close = scored.filter(x => x.m.pct < .99 && x.m.missing.length <= 3), rescue = scored.filter(x => x.m.usesExpiring).slice(0, 8);
     body.innerHTML = types + `
-      <div class="row" style="margin:6px 16px 0;justify-content:flex-end"><button class="btn btn-ghost btn-sm" data-newphoto>📷 Add a recipe from a photo</button></div>
+      <div class="row" style="margin:6px 16px 0;justify-content:flex-end"><button class="btn btn-ghost btn-sm" data-fromweb>🌐 From a website</button><button class="btn btn-ghost btn-sm" data-newphoto>📷 From a photo</button></div>
       ${rescue.length ? `<div class="section-title"><h2>Rescue what's expiring</h2></div><div class="shelf stagger">${rescue.map(x => card(x.r, x.m)).join('')}</div>` : ''}
       <div class="section-title"><h2>Ready to cook</h2><span class="small muted">${ready.length} recipes</span></div>
       ${ready.length ? `<div class="rgrid stagger">${ready.map(x => card(x.r, x.m)).join('')}</div>` : `<div class="empty" style="padding:20px"><span class="big">🧺</span>Nothing fully stocked yet — see what's close below.</div>`}
@@ -184,6 +185,8 @@ export async function openRecipe(id, fromEl) {
             const have = m.rows.filter(x => x.have), buy = m.rows.filter(x => !x.have && !x.ing.optional);
             return `<div class="rc-sum">${have.length ? `<div><b>✅ You have ${have.length}</b> ${have.map(nm).join(', ')}</div>` : ''}${buy.length ? `<div><b>🛒 To buy ${buy.length}</b> ${buy.map(x => nm(x) + (x.short ? ' (more)' : '')).join(', ')}</div>` : '<div><b>🎉 Everything is here.</b></div>'}</div>`;
           })()}
+          ${r.steps?.length ? `<button class="btn btn-brass btn-block" data-cook style="margin:10px 0 4px">👩‍🍳 Cook it with Tote</button>` : ''}
+          ${r.url ? `<p class="small muted" style="margin:6px 0">From <a href="${attr(r.url)}" target="_blank" rel="noopener">${esc(r.site || 'the original page')}</a>${r.by ? ` · by ${esc(r.by)}` : ''}</p>` : ''}
           <h3 style="margin:14px 0 4px">Ingredients</h3>
           <div>${m.rows.map(x => { const k = x.have ? 'have' : x.short ? 'short' : x.ing.optional ? 'opt' : 'miss'; const where = x.stock[0]; return `<div class="ing ${k}"><span class="mark">${x.have ? '✓' : x.short ? '½' : x.ing.optional ? '–' : '✕'}</span><span class="grow"><b style="font-weight:600">${fmtQty(scale(x.ing.qty))} ${esc(x.ing.unit)}</b> ${esc(x.ing.name)}${x.ing.note ? ` <span class="muted">· ${esc(x.ing.note)}</span>` : ''}${x.ing.optional ? ' <span class="muted">(optional)</span>' : ''}
             <div class="where">${where ? `${where.foodId !== x.food?.id ? `<b>${esc(where.name)}</b> · ` : ''}📍 <button data-where="${where.id}">${esc(crumb(where))}</button> · ${fmtQty(where.qty)} ${esc(where.unit)}${x.short ? ` · <span style="color:var(--honey);font-weight:700">need ${fmtQty(x.short)} ${esc(x.ing.unit)} more</span>` : ''}${x.expiring ? ' · <span style="color:var(--honey);font-weight:700">use soon</span>' : ''}` : x.staple ? 'Pantry staple' : x.have ? '' : 'Not in your kitchen'}</div></span>
@@ -191,7 +194,7 @@ export async function openRecipe(id, fromEl) {
           <h3 style="margin:18px 0 10px">Steps</h3>
           <ol class="steps">${r.steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>
           ${r.video ? `<a class="btn btn-ghost btn-block" href="${attr(r.video)}" target="_blank" rel="noopener">▶ Watch video</a>` : ''}
-          ${r.source === 'user' || r.source === 'mealdb' ? `<button class="btn btn-ghost btn-block btn-sm" data-delete style="margin-top:10px;color:var(--tomato)">${icon('trash')} Remove from my book</button>` : ''}
+          ${['user', 'mealdb', 'web'].includes(r.source) && recipeById(r.id) ? `<button class="btn btn-ghost btn-block btn-sm" data-delete style="margin-top:10px;color:var(--tomato)">${icon('trash')} Remove from my book</button>` : ''}
           ${r.source === 'mealdb' ? '<p class="small muted" style="text-align:center">Recipe via TheMealDB</p>' : ''}`;
         $$('[data-sv]', host).forEach(btn => btn.onclick = () => { servings = Math.max(1, servings + Number(btn.dataset.sv) * (servings >= 12 ? 2 : 1)); haptic(); draw(); });
         $('[data-addmissing]', host)?.addEventListener('click', e => {
@@ -205,6 +208,7 @@ export async function openRecipe(id, fromEl) {
         $('[data-fav]', host).onclick = () => { if (!saved && !recipeById(r.id)) saveRecipe(r); toggleFav(r.id); draw(); };
         $('[data-save]', host)?.addEventListener('click', () => { saveRecipe(r); toast('Saved to your recipe book', { icon: '📖' }); confetti(innerWidth / 2, 200, 16); $('[data-save]', host)?.remove(); });
         $$('[data-cooked]', host).forEach(btn => btn.onclick = () => cookedFlow(r, m, servings));
+        $('[data-cook]', host)?.addEventListener('click', () => { close(); setTimeout(() => import('../ui/cook.js').then(m => m.cookMode(r, servings)), 320); });
         $('[data-plan]', host).onclick = () => planRecipe(r, servings);
         $$('.steps li', host).forEach(li => li.onclick = () => { li.classList.toggle('done'); haptic(); });
         $('[data-delete]', host)?.addEventListener('click', async () => { if (!await confirmBox(`Remove “${r.title}” from your book?`, { ok: 'Remove', danger: true })) return; update(s => { s.recipes = s.recipes.filter(x => x.id !== r.id); s.favorites = s.favorites.filter(x => x !== r.id); }); close(); toast('Removed'); });
@@ -220,7 +224,7 @@ function saveRecipe(r) {
   update(s => { s.recipes.unshift({ ...r, partial: undefined }); }, 'recipe-save');
 }
 
-function cookedFlow(r, m, servings) {
+export function cookedFlow(r, m, servings) {
   const used = m.rows.filter(x => x.stock.length);
   openSheet({
     title: 'Nice! What did you use?',
@@ -262,6 +266,31 @@ function planRecipe(r, servings) {
         if ($('[name=shop]', b).checked) for (const x of recipeMatch(r, guests).missing) addToList({ name: x.food?.name || x.ing.name, foodId: x.food?.id, qty: x.short || x.need, unit: x.ing.unit, reason: `${r.title} · ${fmtDate(date)}` });
         close(); haptic(20); toast(`Planned for ${fmtDate(date)}`, { icon: '📅', action: 'View', onAction: () => actions.go('plan', { date }) });
       };
+    },
+  });
+}
+
+// ---------- recipes from other sites ----------
+export async function fromWeb(url) {
+  const W = await import('../services/recipeweb.js');
+  if (!W.canBrowse()) { window.open(url, '_blank', 'noopener'); toast('Saving recipes from sites works in the Android app', { icon: '📱' }); return; }
+  const got = await W.browse(url); if (!got) return;
+  const r = W.fromCard(got.card, got.url);
+  if (!r) return toast('Couldn’t read a recipe on that page', { icon: '🤔' });
+  if (!recipeById(r.id)) saveRecipe(r);
+  toast(`Saved ${r.title}`, { icon: '📖' });
+  if (!r.steps.length) toast('That page didn’t share its steps. The link to it is on the recipe.', { icon: '🔗', ms: 5000 });
+  openRecipe(r.id);
+}
+export async function webSheet() {
+  const W = await import('../services/recipeweb.js');
+  openSheet({
+    title: '🌐 Recipes from the web',
+    html: `<p class="small muted" style="margin-top:0">Open a site, find a recipe you like, and tap <b>Save recipe</b> at the top. Or share a page here from Chrome.</p><form class="row" style="gap:8px;margin-bottom:10px"><input class="input grow" data-q placeholder="What are you after? Or paste a link" enterkeyhint="search" autocomplete="off"><button class="btn btn-brass" aria-label="Search">${icon('search')}</button></form><div class="stagger">${W.SITES.map(([n, em], i) => `<button class="irow" data-s="${i}" style="width:100%;text-align:left"><span class="em">${em}</span><span class="t"><b>${esc(n)}</b></span>${icon('next')}</button>`).join('')}</div>`,
+    onMount: (b, close) => {
+      const q = $('[data-q]', b), go = url => { close(); setTimeout(() => fromWeb(url), 320); };
+      $('form', b).onsubmit = e => { e.preventDefault(); const v = q.value.trim(); if (!v) return; if (/^(https?:\/\/)?[\w-]+(\.[\w-]+)+(\/|$)/i.test(v)) return go('https://' + v.replace(/^https?:\/\//i, '')); go(W.SITES[0][3](encodeURIComponent(v))); };
+      $$('[data-s]', b).forEach(x => x.onclick = () => { const s = W.SITES[Number(x.dataset.s)], v = q.value.trim(); go(v ? s[3](encodeURIComponent(v)) : s[2]); });
     },
   });
 }

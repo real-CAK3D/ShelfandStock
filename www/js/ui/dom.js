@@ -44,7 +44,10 @@ export function haptic(ms = 12) {
 
 // ---------- toasts ----------
 let toastWrap;
+export let undoFrom = null; // set by main.js: () => the undo to offer, if something was just changed
+export const offerUndo = fn => { undoFrom = fn; };
 export function toast(msg, opts = {}) {
+  if (!opts.action && opts.icon !== '↩️') { const u = undoFrom?.(); if (u) opts = { ...opts, action: 'Undo', onAction: u }; }
   toastWrap ||= document.body.appendChild(Object.assign(document.createElement('div'), { className: 'toast-wrap' }));
   const t = document.createElement('div');
   t.className = 'toast wood-dark';

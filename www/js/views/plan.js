@@ -1,6 +1,6 @@
 // Calendar: meals, gatherings, holidays — and what each one needs from the store and from storage.
 
-import { state, recipeById, recipeMatch, allRecipes, saveEvent, removeEvent, uid, today, addDays, fmtDate, addToList, scaleQty, itemStatus, fmtQty } from '../store.js';
+import { state, subscribe, recipeById, recipeMatch, allRecipes, saveEvent, removeEvent, uid, today, addDays, fmtDate, addToList, scaleQty, itemStatus, fmtQty } from '../store.js';
 import { holidayMap, holidaysFor, iso } from '../data/holidays.js';
 import { esc, attr, icon, $, $$, openSheet, toast, haptic, confirmBox, segmented, confetti } from '../ui/dom.js';
 import { crumb } from '../ui/itemSheet.js';
@@ -40,7 +40,7 @@ export function render(root, params = {}) {
     </div>
     <div class="row" style="margin:12px 12px 0;gap:8px">
       <button class="btn btn-brass grow" data-add>${icon('plus')} Add to ${esc(fmtDate(ui.sel, { month: 'short', day: 'numeric' }))}</button>
-      <button class="btn btn-wood wood-mid" data-auto title="Fill empty dinners this week">✨ Auto-plan week</button>
+      <button class="btn btn-wood wood-mid" data-two>📋 2-week planner</button>
     </div>
     <div class="section-title"><h2>${ui.sel === today() ? 'Today' : esc(fmtDate(ui.sel, { weekday: 'long', month: 'long', day: 'numeric' }))}</h2></div>
     <div class="agenda stagger" data-day></div>
@@ -51,7 +51,7 @@ export function render(root, params = {}) {
   const dayHols = hols[ui.sel] || [], dayEvs = (byDate[ui.sel] || []).sort((a, b) => slotOrder(a.slot) - slotOrder(b.slot));
   dayEl.innerHTML = dayHols.map(h => `<button class="ev holiday" data-hol="${h.iso}|${attr(h.name)}"><span class="em">${h.emoji}</span><span class="grow"><span class="when">Holiday</span><b>${esc(h.name)}</b><small class="muted">Recipes, storage &amp; a shopping plan</small></span>${icon('next')}</button>`).join('')
     + dayEvs.map(evRow).join('')
-    + (!dayHols.length && !dayEvs.length ? `<div class="empty" style="padding:22px"><span class="big">🍽️</span>Nothing planned. Tap “Add” or auto-plan the week.</div>` : '');
+    + (!dayHols.length && !dayEvs.length ? `<div class="empty" style="padding:22px"><span class="big">🍽️</span>Nothing planned. Tap “Add”, or tell Tote “plan tacos for Friday”.</div>` : '');
 
   const upcoming = [
     ...state.events.filter(e => e.date > ui.sel).map(e => ({ t: e.date, html: evRow(e) })),
@@ -65,7 +65,7 @@ export function render(root, params = {}) {
     if (e.target.closest('[data-today]')) { ui.sel = today(); ui.month = today().slice(0, 7); return render(root); }
     const d = e.target.closest('[data-d]'); if (d) { ui.sel = d.dataset.d; if (d.dataset.d.slice(0, 7) !== ui.month) ui.month = d.dataset.d.slice(0, 7); haptic(); return render(root); }
     if (e.target.closest('[data-add]')) return eventEditor({ date: ui.sel });
-    if (e.target.closest('[data-auto]')) return autoPlan();
+    if (e.target.closest('[data-two]')) return twoWeeks();
     if (e.target.closest('[data-shopall]')) return shopRange(today(), addDays(today(), 14));
     const ev = e.target.closest('[data-ev]'); if (ev) return openEvent(ev.dataset.ev);
     const h = e.target.closest('[data-hol]'); if (h) { const [date, name] = h.dataset.hol.split('|'); return openHoliday(date, name); }
@@ -96,6 +96,7 @@ export function openEvent(id) {
       ${rs.length ? rs.map(r => { const m = recipeMatchE(r); return `<button class="irow" style="width:100%;text-align:left" data-r="${r.id}"><span class="em">${r.emoji}</span><span class="t"><b>${esc(r.title)}</b><small>${m.missing.length ? `<span style="color:var(--tomato)">Need ${m.missing.map(x => esc(x.food?.name || x.ing.name)).slice(0, 3).join(', ')}${m.missing.length > 3 ? ` +${m.missing.length - 3}` : ''}</span>` : '<span style="color:var(--sage)">Everything on hand</span>'}</small></span>${icon('next')}</button>`; }).join('') : '<p class="muted">No recipes yet.</p>'}
       <div class="row" style="gap:8px;margin:10px 0">
         ${rs.length ? `<button class="btn btn-brass grow" data-shop>${icon('cart')} Shop for ${e.guests || 'this'}${e.guests ? ' people' : ''}</button>` : ''}
+        ${rs.some(r => r.steps?.length) ? '<button class="btn btn-ghost grow" data-ck>👩‍🍳 Cook</button>' : ''}
         <button class="btn btn-ghost grow" data-edit>${icon('edit')} Edit</button>
       </div>
       ${tagHits.length ? `<h3 style="margin:16px 0 8px">Pull from storage</h3><p class="small muted" style="margin:-4px 0 8px">Tagged items for this occasion and exactly where they are.</p>${tagHits.map(storageRow).join('')}` : ''}
@@ -103,6 +104,7 @@ export function openEvent(id) {
     onMount: (b, close) => {
       $$('[data-r]', b).forEach(x => x.onclick = () => actions.openRecipe(x.dataset.r));
       $('[data-shop]', b)?.addEventListener('click', () => { const n = shopFor(e), short = (e.recipeIds || []).map(recipeById).filter(Boolean).some(r => recipeMatch(r, e.guests || r.servings).missing.length); toast(n ? `${n} items added for ${e.title}` : short ? 'Already on your list' : 'You already have everything', { icon: '🛒' }); haptic(20); });
+      $('[data-ck]', b)?.addEventListener('click', () => { close(); setTimeout(() => import('../ui/cook.js').then(m => m.cookMode(rs.find(r => r.steps?.length), e.guests)), 320); });
       $('[data-edit]', b).onclick = () => { close(); eventEditor(e); };
       $$('[data-item]', b).forEach(x => x.onclick = () => { close(); actions.revealItem(x.dataset.item); });
       $('[data-del]', b).onclick = async () => { if (!await confirmBox(`Delete “${e.title}”?`, { ok: 'Delete', danger: true })) return; removeEvent(e.id); close(); toast('Deleted'); };
@@ -216,30 +218,29 @@ export function eventEditor(e = {}) {
   });
 }
 
-// Fill empty dinner slots for the next 7 days, prioritizing recipes that rescue expiring food.
-async function autoPlan() {
-  const ranked = allRecipes().filter(r => r.type === 'Dinner').map(r => ({ r, m: recipeMatch(r) })).sort((a, b) => (b.m.pct + (b.m.usesExpiring ? .5 : 0)) - (a.m.pct + (a.m.usesExpiring ? .5 : 0)));
-  const used = new Set(state.events.filter(e => e.date >= today()).flatMap(e => e.recipeIds || []));
-  const plan = [];
-  for (let i = 0; i < 7; i++) {
-    const d = addDays(today(), i);
-    if (state.events.some(e => e.date === d && e.slot === 'Dinner')) continue;
-    const pick = ranked.find(x => !used.has(x.r.id));
-    if (!pick) break;
-    used.add(pick.r.id); plan.push({ d, r: pick.r, m: pick.m });
-  }
-  if (!plan.length) { toast('Your dinners are already planned this week', { icon: '✅' }); return; }
+// Every day for the next two weeks on one page: what's planned, what's missing, fill the gaps, swap, shop.
+export function twoWeeks() {
   openSheet({
-    title: '✨ Suggested week',
-    html: `<p class="muted" style="margin-top:0">Built from what you have, using up what's expiring first.</p>${plan.map((p, i) => `<label class="irow"><span class="em">${p.r.emoji}</span><span class="t"><small>${fmtDate(p.d)}</small><b>${esc(p.r.title)}</b><small>${p.m.missing.length ? `${p.m.missing.length} to buy` : 'All on hand'}${p.m.usesExpiring ? ' · rescues expiring food' : ''}</small></span><input type="checkbox" checked data-i="${i}" style="width:22px;height:22px;accent-color:var(--sage)"></label>`).join('')}
-      <button class="btn btn-brass btn-block" data-ok style="margin-top:8px">${icon('check')} Plan these</button>`,
-    onMount: (b, close) => {
-      $('[data-ok]', b).onclick = () => {
-        const chosen = $$('[data-i]', b).filter(x => x.checked).map(x => plan[Number(x.dataset.i)]);
-        chosen.forEach(p => saveEvent({ id: uid(), date: p.d, kind: 'meal', slot: 'Dinner', title: p.r.title, emoji: p.r.emoji, recipeIds: [p.r.id], guests: state.settings.household, notes: '' }));
-        close(); confetti(innerWidth / 2, innerHeight / 2, 30);
-        toast(`${chosen.length} dinners planned`, { icon: '📅', action: 'Shop for them', onAction: () => shopRange(today(), addDays(today(), 7)) });
+    title: '📋 Next two weeks', html: '<div data-2w></div>',
+    onMount: async (b, close) => {
+      const P = await import('../services/mealplan.js'); let slot = 'Dinner', page = 0;
+      const draw = () => {
+        const from = addDays(today(), page * 14), to = addDays(from, 13), meals = P.mealsBetween(from, to), miss = new Set(P.missingFor(meals).map(x => x.x.food?.id || x.x.ing.name)).size;
+        $('[data-2w]', b).innerHTML = `<div class="seg seg-sm" data-slot style="margin-bottom:10px">${['Breakfast', 'Lunch', 'Dinner'].map(s => `<button data-v="${s}" class="${s === slot ? 'on' : ''}">${s}</button>`).join('')}</div>
+          <div class="row" style="gap:8px;margin-bottom:10px"><button class="btn btn-brass grow btn-sm" data-fill>✨ Fill empty ${slot.toLowerCase()}s</button><button class="btn btn-ghost btn-sm" data-shop ${miss ? '' : 'disabled'}>🛒 Shop (${miss})</button></div>
+          ${Array.from({ length: 14 }, (_, n) => { const d = addDays(from, n), evs = meals.filter(e => e.date === d); return `<div class="pw-day"><div class="pw-d"><b>${esc(fmtDate(d, { weekday: 'short' }))}</b><small>${esc(fmtDate(d, { month: 'short', day: 'numeric' }))}</small></div><div class="pw-m">${evs.map(e => `<div class="row" style="gap:6px"><button class="pw-meal grow" data-ev="${e.id}">${e.emoji || '🍽️'} <span><b>${esc(e.title)}</b><small>${esc(e.slot || '')}${(e.recipeIds || []).length ? (n => n ? ` · need ${n}` : ' · have everything')(P.missingFor([e]).length) : ''}</small></span></button>${(e.recipeIds || []).length ? `<button class="chip" data-sw="${e.id}" aria-label="Pick another">🔀</button>` : ''}<button class="chip" data-rm="${e.id}" aria-label="Take off the plan">✕</button></div>`).join('')}<button class="pw-add" data-add="${d}">+ ${evs.some(e => e.slot === slot) ? 'Add' : slot}</button></div></div>`; }).join('')}
+          <div class="row" style="gap:8px;margin-top:10px"><button class="btn btn-ghost grow btn-sm" data-pg="-1" ${page ? '' : 'disabled'}>◀ Earlier</button><button class="btn btn-ghost grow btn-sm" data-pg="1">Later ▶</button></div>`;
+        segmented($('[data-slot]', b), v => { slot = v; draw(); });
+        $('[data-fill]', b).onclick = () => { const l = P.suggestDays({ from, days: 14, slot }); if (!l.length) return toast(`Every ${slot.toLowerCase()} is planned`, { icon: '✅' }); l.forEach(x => P.planMeal({ date: x.date, slot, recipe: x.r })); haptic(20); toast(`Planned ${l.length}`, { icon: '📅' }); draw(); };
+        $('[data-shop]', b).onclick = () => { const n = P.shopFor(meals); toast(n ? `${n} things on the list` : 'Already on the list', { icon: '🛒' }); draw(); };
+        $$('[data-ev]', b).forEach(x => x.onclick = () => openEvent(x.dataset.ev));
+        $$('[data-sw]', b).forEach(x => x.onclick = () => { const r = P.swapMeal(x.dataset.sw); haptic(); if (r) toast(`Now ${r.r.title}`, { icon: '🔀' }); draw(); });
+        $$('[data-rm]', b).forEach(x => x.onclick = () => { const e = state.events.find(y => y.id === x.dataset.rm); removeEvent(x.dataset.rm); haptic(); toast(`Took off ${e?.title || 'it'}`, { icon: '🗓️' }); draw(); });
+        $$('[data-add]', b).forEach(x => x.onclick = () => eventEditor({ date: x.dataset.add, slot }));
+        $$('[data-pg]', b).forEach(x => x.onclick = () => { page += Number(x.dataset.pg); draw(); b.scrollTop = 0; });
       };
+      draw();
+      const un = subscribe(why => { if (!b.isConnected) return un(); if (['event-save', 'event-remove', 'undo', 'sync'].includes(why)) setTimeout(() => b.isConnected && draw(), 30); });
     },
   });
 }

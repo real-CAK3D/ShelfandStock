@@ -489,6 +489,7 @@ export function matchFood(text) {
       if (!c) continue;
       let score = 0;
       if (t === c) score = 100;
+      else if (words.size > 1 && t.split(' ').map(singular).join(' ') === c.split(' ').map(singular).join(' ')) score = 99; // "paper towel" is Paper Towels
       else if (` ${t} `.includes(` ${c} `)) score = 50 + c.length;
       else {
         const cw = c.split(' ').map(singular);

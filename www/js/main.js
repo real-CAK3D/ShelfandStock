@@ -15,6 +15,9 @@ import { startSeasons } from './ui/seasons.js';
 import { startEmoji } from './ui/emoji.js';
 import { startNotify, notifyHouse } from './services/notify.js';
 import { startShoppingWatch } from './services/shopping.js';
+import { startUndoLog, justChanged } from './store.js';
+import { startUndo, doUndo } from './ui/undo.js';
+import { offerUndo } from './ui/dom.js';
 import { refreshRecalls, onRecalls } from './services/recalls.js';
 import { startLive, onLive, setDoing, announce, reconnectLive } from './services/live.js';
 import { startStoreWatch, onHere } from './services/stores.js';
@@ -213,6 +216,7 @@ window.larderBack = () => {
 history.pushState(null, '', location.href);
 window.addEventListener('popstate', () => { if (window.larderBack()) history.pushState(null, '', location.href); });
 
+startUndoLog(); startUndo(); offerUndo(() => justChanged() ? () => doUndo() : null);
 window.addEventListener('resize', placeGlow);
 document.documentElement.dataset.wood = state.settings.wood;
 subscribe(() => { document.documentElement.dataset.wood = state.settings.wood; });
@@ -297,6 +301,9 @@ function profileSheet() {
     const raw = window.LarderNative?.takeShared?.(); if (!raw) return;
     let got; try { got = JSON.parse(raw); } catch { return; }
     const files = (got.images || []).map((b64, i) => new File([Uint8Array.from(atob(b64), c => c.charCodeAt(0))], `shared-${i}.jpg`, { type: 'image/jpeg' }));
+    // a page shared from the browser: if it isn't a store's receipt, see if it's a recipe
+    const link = !files.length && (String(got.text || '').match(/https:\/\/[^\s"'<>]+/) || [])[0];
+    if (link && String(got.text).length < 600 && !/walmart|hannaford|target\.com|instacart|kroger|costco|amazon/i.test(link)) { go('recipes'); return recipes.fromWeb(link); }
     const { receiptFlow } = await import('./ui/receipt.js');
     go('list');
     receiptFlow(files.length ? { files } : { text: [got.subject, got.text].filter(Boolean).join('\n') });
