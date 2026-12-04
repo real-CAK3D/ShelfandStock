@@ -184,7 +184,7 @@ function openRows(walls) {
   return [all.slice(0, 3), all.slice(3)];
 }
 let place = 'kitchen';
-let whole = true; // opened Fold: the whole room at once, until a wall is tapped
+let whole = true, foPage = 0; // foPage: which half of the room, swiped // opened Fold: the whole room at once, until a wall is tapped
 let room = PLACES.kitchen.home; // the wall within the room; kept across re-renders
 const wallsHere = () => PLACES[place].walls();
 export const back = () => { if (!foldOpen() || whole) return false; whole = true; return true; };
@@ -305,8 +305,8 @@ const here = HOUSE_ROOMS.find(h => h.id === place);
     <div class="rooms${all ? ` fo-all` : ''}" data-rooms data-tour="scene">
       ${all ? openRows(ROOMS).map(rw => `<div class="fo-row${rw.length < 3 ? ' fo-big' : ''}">${rw.map(({ r, i, w }) => `<div class="room" style="flex:${w} 1 0"><div class="wall wall-${r.wall || 'paint'}">${r.parts.map(part).join('')}</div><button class="fo-cap" data-room="${i}" ${r.id === 'g-fridges' ? 'data-tour="garage-tab"' : ''}>${r.label} <span class="n">${roomCount(r)}</span></button></div>`).join('')}</div>`).join('') : ROOMS.map(r => `<div class="room"><div class="wall wall-${r.wall || 'paint'}">${r.parts.map(part).join('')}</div></div>`).join('')}
     </div>
-    <div class="room-dots">${ROOMS.map((r, i) => `<i class="${room === i ? 'on' : ''}"></i>`).join('')}</div>
-    <p class="small muted" style="text-align:center;margin:4px 0 0">Swipe to walk around the ${esc(here.label.toLowerCase())}</p>
+    <div class="room-dots" ${all && openRows(ROOMS).length < 2 ? 'hidden' : ''}>${all ? openRows(ROOMS).map((r, i) => `<i class="${foPage === i ? 'on' : ''}"></i>`).join('') : ROOMS.map((r, i) => `<i class="${room === i ? 'on' : ''}"></i>`).join('')}</div>
+    <p class="small muted" style="text-align:center;margin:4px 0 0" ${all && openRows(ROOMS).length < 2 ? 'hidden' : ''}>Swipe to walk around the ${esc(here.label.toLowerCase())}</p>
 
     <div class="storage-row">
       ${(() => { const p = petById(), f = petFood(p); return `<button class="chest wood-mid" data-pet><h4>${esc(p.name)}</h4><p>${f.days != null ? `Food lasts ~${f.days}d` : p.cupsPerDay ? 'Add his bag sizes' : 'Food, doses, vet'}</p><span class="big">🐕</span></button>`; })()}
@@ -343,6 +343,16 @@ const here = HOUSE_ROOMS.find(h => h.id === place);
 
   // Kitchen ⇄ Garage: a horizontal swipe between rooms (scroll-snap), synced with the tabs/dots.
   const rooms = $('[data-rooms]', root);
+  if (rooms && all) {
+    // the opened Fold: half the room per page, swiped like the walls are on a phone
+    const pages = rooms.children.length; if (foPage >= pages) foPage = 0;
+    rooms.scrollLeft = foPage * rooms.clientWidth;
+    let t;
+    rooms.addEventListener('scroll', () => { clearTimeout(t); t = setTimeout(() => {
+      const n = Math.round(rooms.scrollLeft / rooms.clientWidth); if (n !== foPage) { foPage = n; haptic(8); }
+      $$('.room-dots i', root).forEach((d, i) => d.classList.toggle('on', i === foPage));
+    }, 60); }, { passive: true });
+  }
   if (rooms && garage && !all) {
     rooms.scrollLeft = room * rooms.clientWidth;
     let t;
@@ -363,7 +373,7 @@ const here = HOUSE_ROOMS.find(h => h.id === place);
     if (e.target.closest('[data-asks]')) return approvalsSheet();
     const tr = e.target.closest('[data-trip]'); if (tr) return tripDetail(tr.dataset.trip, () => actions.go('list'));
     const pl = e.target.closest('[data-place]');
-    if (pl) { if (pl.dataset.place !== place) { place = pl.dataset.place; room = PLACES[place].home; haptic(); render(root); } return; }
+    if (pl) { if (pl.dataset.place !== place) { place = pl.dataset.place; room = PLACES[place].home; foPage = 0; haptic(); render(root); } return; }
     const bx = e.target.closest('[data-box]'); if (bx) { haptic(); return boxSheet(bx.dataset.box); }
     const rt = e.target.closest('[data-room]');
     if (e.target.closest('[data-whole]')) { whole = true; haptic(); return render(root); }
