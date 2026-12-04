@@ -8,8 +8,8 @@ import { state, update, subscribe, upgradeShared } from '../store.js';
 const URL = 'https://rmshsswlodfvdffnlqdy.supabase.co/rest/v1/rpc/';
 const KEY = 'sb_publishable__aWybeZVozOcTHsjHq9jGg_HrQXqSpU'; // publishable (client-safe) key
 const LOCAL = 'shelfstock.sync';
-const SHARED = ['zones', 'pets', 'items', 'shopping', 'events', 'recipes', 'favorites', 'history', 'members', 'trips', 'stores', 'prices', 'barcodes', 'boxes', 'approvals', 'subs', 'pace'];
-const MERGE = ['pace', 'pets', 'items', 'shopping', 'events', 'recipes', 'members', 'trips', 'stores', 'prices', 'barcodes', 'boxes', 'approvals', 'subs'];
+const SHARED = ['zones', 'pets', 'items', 'shopping', 'events', 'recipes', 'favorites', 'history', 'members', 'trips', 'stores', 'prices', 'barcodes', 'boxes', 'approvals', 'subs', 'pace', 'walks'];
+const MERGE = ['walks', 'pace', 'pets', 'items', 'shopping', 'events', 'recipes', 'members', 'trips', 'stores', 'prices', 'barcodes', 'boxes', 'approvals', 'subs'];
 
 let info = load();
 const listeners = new Set();

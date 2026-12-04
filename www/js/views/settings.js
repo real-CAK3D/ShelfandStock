@@ -5,6 +5,7 @@ import { ZONE_KINDS, suggestSection, HOUSE_ROOMS } from '../data/layout.js';
 import { FOOD_BY_ID, searchFoods } from '../data/foods.js';
 import { esc, attr, icon, $, $$, toast, haptic, confirmBox, openSheet } from '../ui/dom.js';
 import { actions } from '../router.js';
+import { post as nuke, brainHere } from '../services/brain.js';
 import { syncInfo, createHousehold, joinHousehold, leaveHousehold, pull, push } from '../services/sync.js';
 import { me, memberById, avatar, addMember, resetPin } from '../services/people.js';
 import { SEASONS } from '../ui/seasons.js';
@@ -200,6 +201,7 @@ function body(s) {
       <div class="row" style="gap:8px"><button class="btn btn-ghost grow" data-export>${icon('download')} Export</button><label class="btn btn-ghost grow">${icon('upload')} Import<input type="file" accept="application/json,.json" data-import hidden></label></div>
       <p class="small muted">Everything lives on this phone. Export a backup file to move to a new phone or share with your household.</p>
     </div>
+    <div class="card pad" style="margin-bottom:14px"><h3 style="margin-bottom:6px">🖥️ Weekly backup on nukebox</h3><p class="small muted" style="margin:0 0 10px" data-nbk>Checking…</p><button class="btn btn-ghost btn-block" data-nbnow>Back up now</button></div>
     <div class="card pad" style="margin-bottom:14px">
       <h3 style="margin-bottom:6px">📦 Home Inventory</h3>
       <p class="small muted" style="margin:0 0 10px">Bring the basement shelves, boxes, photos and people over from the Home Inventory app. Running it again adds nothing twice.</p>
@@ -274,8 +276,8 @@ export function render(root, params = {}) {
     if (e.target.closest('[data-sync-now]')) { await pull(); await push(); toast('Synced', { icon: '☁️' }); return render(root); }
     if (e.target.closest('[data-sync-leave]')) { if (await confirmBox('Stop syncing this phone? Your kitchen stays on this phone.', { ok: 'Leave' })) { leaveHousehold(); render(root); } return; }
     if (e.target.closest('[data-sync-share]')) {
-      const text = `Join our kitchen on Shelf & Stock: Settings › Household sync › code ${syncInfo().code}`;
-      if (window.LarderNative?.share) window.LarderNative.share(text); else { try { await navigator.clipboard.writeText(syncInfo().code); toast('Code copied', { icon: '📋' }); } catch { } }
+      const text = `Join our kitchen on Shelf & Stock!\n\nCode: ${syncInfo().code}\n\nAndroid app: https://github.com/real-CAK3D/ShelfandStock/releases/latest/download/ShelfAndStock.apk\nOr in a browser: https://shelfandstock.vercel.app/#join=${syncInfo().code}\n\nOn the welcome screen tap “Join my household”. Keep the code in the family: it opens our kitchen.`;
+      if (window.LarderNative?.share) window.LarderNative.share(text); else { try { await navigator.clipboard.writeText(text); toast('Invite copied', { icon: '📋' }); } catch { } }
       return;
     }
     if (e.target.closest('[data-week]')) return reportSheet();
@@ -300,6 +302,7 @@ export function render(root, params = {}) {
       update(s => { const zz = s.zones.find(x => x.id === zid); zz.sections = zz.sections.filter(x => x.id !== sid); s.items.forEach(i => { if (i.sectionId === sid) i.sectionId = zz.sections[0].id; }); });
       return;
     }
+    if (e.target.closest('[data-nbnow]')) { const o = $('[data-nbk]', root); o.textContent = 'Backing up… the first one copies every photo and can take a minute.'; try { const r = await nuke('/b', { task: 'backup' }, 180000); o.textContent = backupText(r.backup); haptic(20); } catch (err) { o.textContent = `Couldn’t (${err.message}). Is nukebox on?`; } return; }
     if (e.target.closest('[data-export]')) return exportData();
     if (e.target.closest('[data-hi]')) return hiImportSheet();
     if (e.target.closest('[data-tour-again]')) return actions.tour(true);
@@ -320,10 +323,12 @@ export function render(root, params = {}) {
     if (t.dataset.staple !== undefined) { const f = searchFoods(t.value, 1)[0]; if (f) update(s => { if (!s.settings.stapleIds.includes(f.id)) s.settings.stapleIds.push(f.id); }); t.value = ''; }
     if (t.dataset.import !== undefined && t.files[0]) importData(t.files[0]);
   };
+  const nb = $('[data-nbk]', root); if (nb) { if (!brainHere()) nb.textContent = 'nukebox isn’t answering right now. It backs up by itself once a week when it’s on.'; else nuke('/b', { task: 'backup-status' }, 15000).then(r => { if (nb.isConnected) nb.textContent = backupText(r.backup); }).catch(() => { if (nb.isConnected) nb.textContent = 'It backs up by itself once a week.'; }); }
   const st = $('[data-staple]', root);
   if (st) st.oninput = () => { $('#staple-dl', root).innerHTML = searchFoods(st.value, 6).map(f => `<option value="${attr(f.name)}">`).join(''); };
 }
 
+const backupText = b => b?.last ? `Last backup ${new Date(b.last).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}. ${b.files} week${b.files === 1 ? '' : 's'} kept, ${b.photos} photos.` : 'Nothing backed up yet.';
 function exportData() {
   const name = `shelfandstock-backup-${new Date().toISOString().slice(0, 10)}.json`;
   if (window.LarderNative?.saveFile) { if (!window.LarderNative.saveFile(name, JSON.stringify(state, null, 1))) toast('Couldn’t save the backup', { icon: '⚠️' }); return; }

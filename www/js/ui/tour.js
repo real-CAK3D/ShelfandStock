@@ -3,6 +3,7 @@
 import { state, update, seedSample } from '../store.js';
 import { $, esc, haptic, confetti } from './dom.js';
 import { actions } from '../router.js';
+import { joinHousehold } from '../services/sync.js';
 
 const SLIDES = [
   { art: '🏡', orbit: ['🥛', '🥕', '🧀', '🍞', '🥫', '🍎'], title: 'Welcome to Shelf & Stock', body: 'Your whole house in your pocket: the kitchen, the bathroom, the basement shelves, the garage and the shed, down to the box.' },
@@ -24,7 +25,8 @@ export function welcome() {
         <div class="wdots">${SLIDES.map((_, i) => `<i class="${i === 0 ? 'on' : ''}"></i>`).join('')}</div>
         <div data-nav style="width:100%;max-width:360px;display:flex;gap:10px"><button class="btn btn-wood grow" data-skip style="background:rgba(255,255,255,.08)">Skip</button><button class="btn btn-brass grow" data-next>Next</button></div>
         <div data-choose class="hidden" style="width:100%;max-width:360px;display:flex;flex-direction:column;gap:10px">
-          <button class="btn btn-brass btn-block" data-sample>🏠 Explore a sample kitchen</button>
+          <button class="btn btn-brass btn-block" data-join>👪 Join my household</button>
+          <button class="btn btn-wood btn-block" data-sample style="background:rgba(255,255,255,.08)">🏠 Explore a sample kitchen</button>
           <button class="btn btn-wood btn-block" data-empty style="background:rgba(255,255,255,.08)">Start with an empty kitchen</button>
         </div>
       </div>`;
@@ -51,8 +53,31 @@ export function welcome() {
     };
     el.querySelector('[data-next]').onclick = () => show(i + 1);
     el.querySelector('[data-skip]').onclick = () => show(SLIDES.length - 1);
+    // someone in the house already has a kitchen: its code brings the people, shelves and list here
+    const join = (code = '') => {
+      const foot = el.querySelector('[data-choose]'), was = foot.innerHTML;
+      foot.innerHTML = `<label style="color:#e5cfb0;font-size:14px;text-align:center">The household code. Whoever invited you can send it: Settings › Household sync.</label><input class="input" data-code value="${esc(code)}" placeholder="XXXX-XXXX-XXXX-XXXX" autocapitalize="characters" autocomplete="off" spellcheck="false" style="text-align:center;font:700 18px ui-monospace,Menlo,monospace;letter-spacing:.06em;text-transform:uppercase"><div data-msg role="status" style="min-height:20px;text-align:center;color:#ffd9a0;font-size:14px"></div><button class="btn btn-brass btn-block" data-go>Join</button><button class="btn btn-wood btn-block" data-back style="background:rgba(255,255,255,.08)">Back</button>`;
+      const inp = foot.querySelector('[data-code]'), msg = foot.querySelector('[data-msg]'), go = foot.querySelector('[data-go]');
+      inp.oninput = () => { const v = inp.value.toUpperCase().replace(/[^0-9A-F]/g, '').slice(0, 16); inp.value = v.replace(/(.{4})(?=.)/g, '$1-'); msg.textContent = ''; };
+      if (code) inp.oninput();
+      foot.querySelector('[data-back]').onclick = () => { foot.innerHTML = was; wire(); };
+      go.onclick = async () => {
+        if (inp.value.length < 19) { msg.textContent = 'The code has 16 letters and numbers.'; return; }
+        go.disabled = true; msg.textContent = 'Looking for your kitchen…';
+        try { await joinHousehold(inp.value); msg.textContent = 'Found it!'; haptic(30); confetti(innerWidth / 2, innerHeight / 2, 40); setTimeout(() => finish(false), 700); }
+        catch (e) { go.disabled = false; msg.textContent = /No household/.test(e.message) ? 'No household has that code. Check it and try again.' : 'Couldn’t reach it. Check your connection.'; }
+      };
+      setTimeout(() => inp.focus(), 150);
+    };
+    const wire = () => {
+    el.querySelector('[data-join]').onclick = () => join();
     el.querySelector('[data-sample]').onclick = () => finish(true);
     el.querySelector('[data-empty]').onclick = () => finish(false);
+    };
+    wire();
+    // opened from an invite link
+    const invited = (location.hash.match(/join=([0-9A-F-]{16,19})/i) || [])[1];
+    if (invited) { show(SLIDES.length - 1); join(invited); }
   });
 }
 

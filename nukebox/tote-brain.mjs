@@ -7,6 +7,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import { hear } from './tote-ears.mjs';
+import { backup, status, weekly } from './tote-backup.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CODE = JSON.parse(fs.readFileSync(path.join(HERE, 'house.json'), 'utf8')).code.toUpperCase().trim();
@@ -46,9 +47,11 @@ async function handle(b) {
   while (recent.length && now - recent[0] > 60000) recent.shift();
   if (typeof b.id !== 'string' || b.id.length > 40 || seen.has(b.id) || Math.abs(now - Number(b.ts)) > 180000) return null; // an old or repeated message
   seen.set(b.id, now);
+  if (b.task === 'backup-status') return { id: b.id, backup: status() };
   if (busy >= 3 || recent.length >= 40) return { id: b.id, error: 'busy' };
   recent.push(now); busy++;
   try {
+    if (b.task === 'backup') return { id: b.id, backup: await backup(CODE) };
     if (b.task === 'hear') return { id: b.id, text: await hear(Buffer.from(String(b.audio || ''), 'base64'), Array.isArray(b.words) ? b.words.slice(0, 80).map(w => String(w).slice(0, 40)) : []) };
     return { id: b.id, ...(await ask(b)) };
   } catch (e) { console.error(new Date().toISOString(), b.task, e.message); return { id: b.id, error: 'couldn’t do it' }; } finally { busy--; }
@@ -83,4 +86,4 @@ function connect() {
   ws.onclose = () => { clearInterval(beat); setTimeout(connect, 4000 + Math.random() * 4000); };
   ws.onerror = () => { };
 }
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) { connect(); console.log(`Tote's brain: ${MODEL}`); }
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) { connect(); weekly(CODE); console.log(`Tote's brain: ${MODEL}`); }

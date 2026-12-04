@@ -11,6 +11,8 @@ export const HELP = [
   ['[data-two]', '📋 2-week planner', 'Every day for the next two weeks. Fill the empty ones, swap, shop for what’s missing. Or tell Tote “plan tacos for Friday”.'],
   ['[data-cook]', '👩‍🍳 Cook it with Tote', 'One step at a time, read out loud, with timers. Ask him anything while your hands are full.'],
   ['[data-fromweb]', '🌐 From a website', 'Browse Allrecipes and other sites and save a recipe with one tap.'],
+  ['[data-scan]', '📷 Scan', 'Scan the package you picked up. The right one crosses itself off. The wrong brand or size gets a warning with both pictures.'],
+  ['[data-cash]', '💵 Running total', 'What’s in the cart so far, from prices on your receipts and ones you type. Tap to set a budget; tap a price on a line to fix it.'],
   ['[data-board]', '🧺 Restock from pictures', 'Everything in the house as pictures. Tap to put one on the list, tap again for two. Pick a store at the top to split the list by store.'],
   ['.l-pic, .l-qty', '🖼️ The picture and amount', 'Tap to change how many, which store, or add a note.'],
   ['[data-note]', '📣 Message the house', 'Send “stop at the store on the way home” to one person or everyone. It scrolls across their list widget and flashes the light.'],

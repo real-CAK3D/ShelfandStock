@@ -18,6 +18,8 @@ import { unitPriceSheet } from '../ui/unitprice.js';
 import { inSeason } from '../data/inseason.js';
 import { recipeEditor } from './recipes.js';
 import { entryPic, listSheet, restockBoard } from '../ui/listadd.js';
+import { totals, unitPrice, budget, noteCross, finishWalk, walkSort, learned, forgetWalk } from '../services/trip.js';
+import { scanToCross, priceSheet, budgetSheet } from '../ui/shopscan.js';
 
 const ORDER = CATEGORIES.map(c => c.id);
 let morePerish = false, moreRestock = false; // the suggestion lists start short
@@ -158,6 +160,7 @@ export function render(root) {
 function toggleCheck(id) {
   haptic(15);
   update(s => { const x = s.shopping.find(y => y.id === id); if (x) { x.done = !x.done; x.boughtAt = x.done ? currentStore()?.name || myTripStore() || x.store || '' : ''; } }, 'list-check');
+  const x = state.shopping.find(y => y.id === id); if (x && isShopping()) noteCross(x, x.boughtAt);
 }
 
 // The whole phone is the list, like paper in your hand: big lines, tap to cross off, new things from home in
@@ -170,13 +173,15 @@ function shopMode() {
   openSheet({
     cls: 'shop-full',
     title: '🛒 Shopping',
-    html: `<div class="shop-prog" data-prog></div><div class="chips" data-shopstores style="margin:0 0 6px"></div>
+    html: `<div class="shop-prog" data-prog></div><div class="shop-cash" data-cash></div><div class="chips" data-shopstores style="margin:0 0 6px"></div>
       <div class="shop-rows" data-rows></div>
-      <div class="pick-host row shop-add"><input class="input grow" data-shopnew placeholder="Add something…" autocomplete="off"><button class="btn btn-brass" data-shopadd aria-label="Add">${icon('plus')}</button></div>
+      <div class="pick-host row shop-add"><button class="btn btn-wood wood-mid" data-scan aria-label="Scan a package">📷 Scan</button><input class="input grow" data-shopnew placeholder="Add…" autocomplete="off"><button class="btn btn-brass" data-shopadd aria-label="Add">${icon('plus')}</button></div>
       <button class="btn btn-sage btn-block" data-shopdone>✅ Done shopping</button>`,
     onClose: () => { unsub?.(); awake(false); },
     onMount: (b, close) => {
       const rows = b.querySelector('[data-rows]');
+      // one store at a time, or all of them under their own headings; starts on the store you're at
+      let only = (() => { const here = storeName(currentStore()?.name || myTripStore() || ''); return here && state.shopping.some(e => storeName(e.store) === here) ? here : null; })();
       const line = e => {
         const late = !e.done && isLate(e), subs = subsFor(e.foodId, e.name), what = [e.brand, e.kind, e.size].filter(Boolean).join(' · ');
         return `<div class="shop-row hand-${Math.max(0, (state.members || []).findIndex(m => m.id === e.by)) % 4} ${e.done ? 'done' : ''} ${late ? 'late' : ''}" role="button" tabindex="0" data-tap="${e.id}">
@@ -186,29 +191,34 @@ function shopMode() {
             ${what ? `<small>${esc(what)}</small>` : ''}
             ${subs.length && !e.done ? `<small>🔁 or ${esc(subs.map(s => s.name).join(', or '))}</small>` : ''}</span>
           ${e.aisle && !e.done ? `<span class="aisle-pill">${/^\d/.test(e.aisle) ? 'Aisle ' : ''}${esc(e.aisle)}</span>` : ''}
+          <span class="shop-side"><button class="shop-price" data-price="${e.id}" aria-label="Price">${(p => p ? `${p.sure ? '' : '~'}${money(p.price * (Number(e.qty) || 1))}` : '+ $')(unitPrice(e, only || ''))}</button>
           <span class="shop-q ${Number(e.qty) > 1 ? 'many' : ''}">${Number(e.qty) > 1 ? '×' : ''}${fmtQty(e.qty)} ${esc(e.unit === 'ea' ? '' : e.unit)}</span>
-          ${e.done ? '' : `<button class="shop-sub" data-subfor="${e.id}" aria-label="Substitutes for ${attr(e.name)}">🔁</button>`}
+          ${e.done ? '' : `<button class="shop-sub" data-subfor="${e.id}" aria-label="Substitutes for ${attr(e.name)}">🔁</button>`}</span>
         </div>`;
       };
-      // one store at a time, or all of them under their own headings; starts on the store you're at
-      let only = (() => { const here = storeName(currentStore()?.name || myTripStore() || ''); return here && state.shopping.some(e => storeName(e.store) === here) ? here : null; })();
       const draw = () => {
         const names = [...new Set(state.shopping.map(e => storeName(e.store)))].sort((x, y) => !x ? 1 : !y ? -1 : x.localeCompare(y));
         if (only != null && !names.includes(only)) only = null;
         b.querySelector('[data-shopstores]').innerHTML = names.length < 2 ? '' : [null, ...names].map(s => { const n = state.shopping.filter(e => !e.done && (s == null || storeName(e.store) === s)).length; return `<button class="chip ${s === only ? 'on' : ''}" data-so="${s == null ? '*' : attr(s)}">${s == null ? 'All stores' : s ? `${storeEmoji(s)} ${esc(s)}` : 'Anywhere'} <span class="n">${n}</span></button>`; }).join('');
         b.querySelectorAll('[data-so]').forEach(x => x.onclick = () => { only = x.dataset.so === '*' ? null : x.dataset.so; haptic(); draw(); });
         const all = state.shopping.filter(e => only == null || storeName(e.store) === only || (only && !storeName(e.store))), left = all.filter(e => !e.done);
-        const walk = (x, y) => { const a = aisleOrder(x.aisle), c = aisleOrder(y.aisle); return (!storeName(x.store) - !storeName(y.store)) || storeName(x.store).localeCompare(storeName(y.store)) || a[0] - c[0] || a[1] - c[1] || a[2].localeCompare(c[2]); };
+        const walk = (x, y) => (only != null ? 0 : (!storeName(x.store) - !storeName(y.store)) || storeName(x.store).localeCompare(storeName(y.store))) || walkSort(only || x.store)(x, y);
         const late = left.filter(isLate), rest = left.filter(e => !isLate(e)).sort(walk), done = all.filter(e => e.done);
         b.querySelector('[data-prog]').innerHTML = `<b>${done.length} of ${all.length}</b> crossed off<i style="width:${all.length ? Math.round(done.length / all.length * 100) : 0}%"></i>`;
+        const t = totals(all, only || ''), cap = budget(), over = cap && t.all > cap;
+        b.querySelector('[data-cash]').innerHTML = `<button data-budget class="${cap && t.cart > cap ? 'over' : over ? 'near' : ''}"><b>${money(t.cart)}</b> in the cart <small>of about ${money(t.all)}${cap ? ` · budget ${money(cap)}${over ? `, ${money(t.all - cap)} over` : `, ${money(cap - t.all)} to spare`}` : ' · set a budget'}${t.noPrice ? ` · ${t.noPrice} without a price` : ''}</small>${cap ? `<i style="width:${Math.min(100, Math.round(t.cart / cap * 100))}%"></i>` : ''}</button>${only && learned(only) ? `<button class="shop-learn" data-forget>🧭 In your usual order at ${esc(only)}</button>` : ''}`;
+        b.querySelector('[data-budget]').onclick = () => budgetSheet(draw);
+        b.querySelector('[data-forget]')?.addEventListener('click', async () => { if (await confirmBox(`Forget the order learned for ${only}? It starts over from the aisles.`, { ok: 'Forget' })) { forgetWalk(only); draw(); } });
         let at = null; const head = e => { const s = storeName(e.store); if (names.length < 2 || s === at) return ''; at = s; return `<div class="shop-store">${s ? `${storeEmoji(s)} ${esc(s)}` : 'Anywhere'}</div>`; };
         rows.innerHTML = all.length ? [...late.map(line), ...rest.map(e => head(e) + line(e)), ...(done.length && names.length > 1 ? ['<div class="shop-store">Crossed off</div>'] : []), ...done.map(line)].join('') : '<div class="empty"><span class="big">📝</span>Nothing on the list yet.</div>';
       };
       rows.onclick = e => {
+        const pr = e.target.closest('[data-price]'); if (pr) { const x = state.shopping.find(y => y.id === pr.dataset.price); if (x) priceSheet(x, only || ''); return; }
         const sb = e.target.closest('[data-subfor]');
         if (sb) { const x = state.shopping.find(y => y.id === sb.dataset.subfor); if (x) subsSheet({ foodId: x.foodId, name: x.name, entryId: x.id }); return; }
         const t = e.target.closest('[data-tap]'); if (t) toggleCheck(t.dataset.tap);
       };
+      b.querySelector('[data-scan]').onclick = () => scanToCross({ list: () => state.shopping, at: () => only || '', cross: id => { const x = state.shopping.find(y => y.id === id); if (x && !x.done) toggleCheck(id); } });
       const inp = b.querySelector('[data-shopnew]');
       const add = picked => {
         const v = (picked?.name || inp.value).trim(); if (!v) return;
@@ -219,7 +229,7 @@ function shopMode() {
       b.querySelector('[data-shopadd]').onclick = () => add();
       inp.onkeydown = e => { if (e.key === 'Enter') add(); };
       b.querySelector('[data-shopdone]').onclick = () => {
-        stopShopping(); close();
+        finishWalk(); stopShopping(); close();
         if (state.shopping.some(x => x.done)) putAway(); else update(() => { }, 'list-check');
       };
       draw();

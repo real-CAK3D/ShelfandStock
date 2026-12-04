@@ -8,8 +8,8 @@ import { iso } from './data/holidays.js';
 
 const KEY = 'shelfstock.state';
 const OLD_KEY = 'larder.state'; // before the rename to Shelf & Stock
-const VERSION = 18;
-export const APP_VERSION = '1.24.1'; // shown in Settings; android/app/build.gradle's versionName matches it
+const VERSION = 19;
+export const APP_VERSION = '1.25.0'; // shown in Settings; android/app/build.gradle's versionName matches it
 
 // Who is signed in on this phone (see services/people.js); read directly to avoid an import cycle.
 export const who = () => { try { return localStorage.getItem('shelfstock.session'); } catch { return null; } };
@@ -26,12 +26,14 @@ function blank() {
   return {
     v: VERSION,
     zones: structuredClone(DEFAULT_ZONES),
-    items: [], shopping: [], events: [], recipes: [], favorites: [], history: [], members: [], trips: [], stores: [], prices: [], barcodes: [], boxes: shedBoxes(), approvals: [], subs: [], pace: [], pets: [structuredClone(PET_DEFAULT)],
+    items: [], shopping: [], events: [], recipes: [], favorites: [], history: [], members: [], trips: [], stores: [], prices: [], barcodes: [], boxes: shedBoxes(), approvals: [], subs: [], pace: [], walks: [], pets: [structuredClone(PET_DEFAULT)],
     settings: { onboarded: false, household: 2, tourDone: false, wood: 'walnut', cabinets: 'painted', season: 'auto', stapleIds: ['salt', 'black-pepper', 'vegetable-oil', 'olive-oil'], expiryWarnDays: 3, haptics: true },
   };
 }
 
 const MIGRATIONS = {
+  // v18 → v19: each store's layout, learned from shopping trips
+  19: s => { s.walks ||= []; },
   // v17 → v18: how fast each food goes, and the weeks the house skips it
   18: s => { s.pace ||= []; },
   // v16 → v17: Clyde's own page (how much he eats, his doses, the vet)
@@ -163,6 +165,7 @@ export function sanitize(s) {
     p.meds = (Array.isArray(p.meds) ? p.meds : []).map(m => ({ id: String(m.id).slice(0, 20), name: String(m.name ?? '').slice(0, 60), everyDays: Math.max(1, Number(m.everyDays) || 30), last: /^\d{4}-\d\d-\d\d$/.test(m.last) ? m.last : '' }));
     p.bagLbs = Object.fromEntries(Object.entries(p.bagLbs || {}).filter(([, v]) => Number(v) > 0).map(([k, v]) => [k, Number(v)]));
   }
+  if (s.walks) s.walks = (Array.isArray(s.walks) ? s.walks : []).filter(w => w?.id).slice(0, 40).map(w => { const nums = m => Object.fromEntries(Object.entries(m && typeof m === 'object' ? m : {}).filter(([k, v]) => k.length <= 60 && Array.isArray(v) && isFinite(v[0]) && isFinite(v[1])).slice(0, 600).map(([k, v]) => [k, [Number(v[0]), Number(v[1])]])); return { id: String(w.id).slice(0, 60), store: String(w.store ?? '').slice(0, 50), trips: Math.max(0, Number(w.trips) || 0), pos: nums(w.pos), cat: nums(w.cat) }; });
   // pace: plain words, numbers and dates only
   const day = d => /^\d{4}-\d\d-\d\d$/.test(d) ? d : '';
   if (s.pace) s.pace = (Array.isArray(s.pace) ? s.pace : []).filter(p => p?.id).map(p => ({
@@ -245,7 +248,7 @@ export function update(fn, why = '') {
 // What each change did to each record. Undoing puts back only the records it touched, and only where nobody
 // has changed them since, so it never tramples what someone else did meanwhile. Kept until the app closes.
 const UNDO_KEYS = ['items', 'shopping', 'events', 'recipes', 'pace', 'pets', 'trips', 'subs', 'stores', 'boxes'];
-const QUIET = new Set(['sync', 'prefs', 'undo', 'tour', 'photos', 'boot', 'live', 'seed', 'onboard', 'seen']); // not things a person did to the house
+const QUIET = new Set(['sync', 'prefs', 'undo', 'tour', 'photos', 'boot', 'live', 'seed', 'onboard', 'seen', 'walk', 'price']); // not things a person did to the house
 const recKey = h => `${h.ts}|${h.type}|${h.name}|${h.by}`;
 const shot = () => ({ rec: Object.fromEntries(UNDO_KEYS.map(k => [k, new Map((state[k] || []).map(x => [x.id, JSON.stringify(x)]))])), fav: JSON.stringify(state.favorites || []), zones: JSON.stringify(state.zones), hist: new Set((state.history || []).map(recKey)) });
 let seenShot = null, undone = [], redone = [], openEntry = null;

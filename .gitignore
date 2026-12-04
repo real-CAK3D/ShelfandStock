@@ -11,3 +11,4 @@ nukebox/tote-brain.key
 nukebox/whisper/
 nukebox/house.json
 nukebox/*.log
+nukebox/backups/
