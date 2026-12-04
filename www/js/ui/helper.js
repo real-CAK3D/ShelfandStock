@@ -954,14 +954,12 @@ function menu(focusAsk = false) {
     html: `<button class="btn btn-brass btn-block" data-talk style="margin-bottom:10px">💬 Talk to me</button>
       <label class="field" style="margin-top:0"><span>How do I…</span><input class="input" data-ask placeholder="e.g. how do I scan a receipt?" enterkeyhint="search" autocomplete="off"></label>
       <div data-answers></div>
-      <div class="row wrap" style="gap:8px;margin:10px 0 4px">
+      <div class="btn-grid" style="margin:10px 0 6px">
         <button class="btn btn-ghost grow" data-screen>🧭 Tour this screen</button>
         <button class="btn btn-ghost grow" data-fulltour>🗺️ Full app tour</button>
-      </div>
-      <div class="row wrap" style="gap:8px;margin-bottom:6px">
         <button class="btn btn-ghost grow" data-voice>🗣️ My voice</button>
         <button class="btn btn-ghost grow" data-brain>🧠 AI helper</button>
-        <button class="btn btn-ghost grow" data-hidetote>🙈 Hide (tap the bag to call me)</button>
+        <button class="btn btn-ghost grow" data-hidetote>🙈 Hide Tote</button>
         <button class="btn btn-ghost grow" data-quiet>🤫 Quiet for an hour</button>
       </div>
       <details style="margin-top:8px"><summary class="small" style="font-weight:700;cursor:pointer">😀 My ${Object.keys(FACES).length} faces and ${Object.keys(MOVES).length} tricks</summary>
@@ -970,7 +968,7 @@ function menu(focusAsk = false) {
         <div class="group-h">Tricks<span class="line"></span></div>
         <div class="row wrap" style="gap:6px">${Object.keys(MOVES).filter(k => k !== 'pointL').map(k => `<button class="chip" data-move="${k}">${esc(MOVE_NAMES[k] || k)}</button>`).join('')}</div>
       </details>
-      <button class="btn btn-ghost btn-block" data-off style="margin-top:12px;color:var(--tomato)">👋 Turn Tote off (back on in Settings)</button>`,
+      <button class="btn btn-ghost btn-block" data-off style="margin-top:12px;color:var(--tomato)">👋 Turn Tote off</button>`,
     onMount: (b, close) => {
       hush();
       // previewing a face or trick brings him up front, at the top where he doesn't cover the menu
