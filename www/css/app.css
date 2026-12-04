@@ -615,6 +615,9 @@ button.where-banner { font: inherit; }
 .welcome .slides { flex: 1; display: flex; transition: transform .6s var(--ease); }
 .welcome .slide { flex: 0 0 100%; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; padding: calc(var(--safe-t) + 30px) 30px 20px; }
 .welcome .art { width: 220px; height: 220px; border-radius: 50%; display: grid; place-items: center; font-size: 96px; margin-bottom: 30px; position: relative; background: radial-gradient(circle, rgba(255,240,210,.18), rgba(255,240,210,.02) 70%); }
+.welcome .w-tote { width: 190px; height: auto; filter: drop-shadow(0 14px 18px rgba(0,0,0,.4)); animation: wTote 2.6s ease-in-out infinite; transform-origin: 50% 90%; }
+@keyframes wTote { 0%, 100% { transform: rotate(-2deg); } 30% { transform: translateY(-9px) rotate(2deg) scale(1.02); } 50% { transform: rotate(1deg) scaleY(.98); } 72% { transform: translateY(-5px) rotate(-1deg); } }
+@media (prefers-reduced-motion: reduce) { .welcome .w-tote { animation: none; } }
 .welcome .art .orbit { position: absolute; inset: 0; animation: orbit 14s linear infinite; }
 .welcome .art .orbit span { position: absolute; font-size: 32px; animation: counter 14s linear infinite; }
 @keyframes orbit { to { transform: rotate(360deg); } }
@@ -1127,6 +1130,7 @@ a.cart-walk, a.cart-walk:visited { text-decoration: none; color: var(--ink); }
 .undo-btn span { display: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .undo-btn.wide span { display: block; }
 .tour-on .undo-btn { display: none; }
 @media (min-width: 700px) { .undo-btn { right: calc(50% - 260px + 18px); } }
+.tote-coming { position: fixed; inset: 0; z-index: 400; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; background: rgba(30,16,6,.55); color: #fff4e2; font: 600 18px Fraunces, Georgia, serif; } .tote-coming img { width: 150px; animation: wTote 1.2s ease-in-out infinite; }
 /* cooking with Tote */
 .cook-sheet .sheet-body { display: flex; flex-direction: column; height: 86vh; overflow: hidden; }
 .cook-top { display: flex; align-items: center; gap: 10px; } .cook-bar { flex: 1; min-width: 0; } .cook-bar b { font: 600 20px Fraunces, Georgia, serif; }

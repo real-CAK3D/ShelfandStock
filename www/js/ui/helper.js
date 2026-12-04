@@ -520,8 +520,8 @@ export function play(name, { face } = {}) {
 // ---------------------------------------------------------------- talking
 // Tote's speech bubble sits beside him and moves to whichever side has room, away from whatever he's showing you.
 let hideT, pinned = false, avoid = null;
-export function say(text, { title, face, move, buttons = [], ms = 5200, keep = false, urgent = false, near = null } = {}) {
-  if (!alive) return;
+export function say(text, { title, face, move, buttons = [], ms = 5200, keep = false, urgent = false, near = null, tour = false } = {}) {
+  if (!alive || (guiding && !tour)) return; // during a walkthrough only the walkthrough talks: anything else would take its Next button away
   if ((quiet() || hidden) && !urgent && !keep) return;
   if (hidden) popOut();
   if (move) play(move, { face }); else if (face) setFace(face);
@@ -644,7 +644,7 @@ function onChange(why) {
 
 // ---------------------------------------------------------------- showing you things
 // He hops over next to the thing, points at it, and explains. A spotlight dims everything else during a walkthrough.
-let guiding = false;
+let guiding = false, endGuide = null;
 function spotNear(r) {
   if (!r) return { x: innerWidth / 2 - SZ.w / 2, y: innerHeight * .42 };
   const cx = clamp(r.left + r.width / 2 - SZ.w / 2 + (r.left + r.width / 2 > innerWidth / 2 ? -40 : 40), 2, innerWidth - SZ.w - 2);
@@ -668,7 +668,7 @@ async function showEl(el) {
   return r;
 }
 export async function explain(el, title, body) {
-  if (!alive) return;
+  if (!alive || guiding) return;
   setHidden(false, { save: false }); poppedOut = wantsHidden();
   const r = await showEl(el), s = spotNear(r);
   hush(); moveTo(s.x, s.y); play('hop'); await sleep(700); pointAt(r);
@@ -679,16 +679,23 @@ export async function guide(steps, { onEnd } = {}) {
   guiding = true; setHidden(false, { save: false }); wakeUp(false);
   const blocker = Object.assign(document.createElement('div'), { className: 'tour-blocker' });
   const hole = Object.assign(document.createElement('div'), { className: 'tour-hole' });
-  document.body.append(blocker, hole); wrap.classList.add('tote-guide');
-  let i = 0, busy = false;
+  document.body.append(blocker, hole); wrap.classList.add('tote-guide'); document.body.classList.add('tour-on');
+  let i = 0, busy = false, over = false, fails = 0;
+  // if a step ever loses its bubble, put it back, so the screen can't stay locked with nothing to tap
+  let gone = 0; const watch = setInterval(() => { if (busy || document.hidden) { gone = 0; return; } const ok = !bubble.hidden && bubble.classList.contains('in') && bubble.querySelector('[data-tb]'); gone = ok ? 0 : gone + 1; if (gone >= 2) { gone = 0; show(); } }, 900);
   const end = done => {
-    blocker.remove(); hole.remove(); wrap.classList.remove('tote-guide'); guiding = false; hush(); goHome();
+    if (over) return; over = true; clearInterval(watch); endGuide = null;
+    blocker.remove(); hole.remove(); wrap.classList.remove('tote-guide'); guiding = false; hush(); goHome(); document.body.classList.remove('tour-on');
     if (done) { play('celebrate'); } else play('bow');
     if (wantsHidden()) { poppedOut = true; duckBack(); }
     onEnd?.(done);
   };
+  endGuide = () => end(false);
   const show = async () => {
-    if (busy) return; busy = true;
+    if (busy || over) return; busy = true;
+    try { await step(); } catch (e) { console.warn('tour', e); if (++fails > 2) end(false); } finally { busy = false; }
+  };
+  const step = async () => {
     const s = steps[i];
     if (s.view && actions.current?.() !== s.view) { actions.go(s.view); await sleep(420); }
     const el = s.el?.isConnected ? s.el : s.sel ? document.querySelector(s.sel) : null;
@@ -696,14 +703,14 @@ export async function guide(steps, { onEnd } = {}) {
     if (r) { const pad = 8; Object.assign(hole.style, { left: r.left - pad + 'px', top: r.top - pad + 'px', width: r.width + pad * 2 + 'px', height: r.height + pad * 2 + 'px', opacity: 1, borderRadius: getComputedStyle(el).borderRadius === '50%' ? '50%' : '18px' }); }
     else Object.assign(hole.style, { left: '50%', top: '45%', width: '0px', height: '0px' });
     hush(); const sp = spotNear(r); moveTo(sp.x, sp.y); play(i === 0 ? 'bigwave' : 'hop'); await sleep(720);
+    if (over) return;
     if (r) pointAt(r); else play(i === steps.length - 1 ? 'celebrate' : 'wave');
     const last = i === steps.length - 1;
-    say(s.body, { title: `${s.title}  ·  ${i + 1}/${steps.length}`, keep: true, urgent: true, near: r, buttons: [
+    say(s.body, { title: `${s.title}  ·  ${i + 1}/${steps.length}`, keep: true, urgent: true, near: r, tour: true, buttons: [
       ...(i > 0 ? [{ label: '◀ Back', stay: true, run: () => { i--; show(); } }] : []),
       { label: last ? 'Done 🎉' : 'Next ▶', primary: true, stay: !last, run: () => { if (last) end(true); else { i++; show(); } } },
       ...(!last ? [{ label: 'Skip', run: () => end(false) }] : []),
     ] });
-    busy = false;
   };
   show();
   return true;
@@ -819,7 +826,8 @@ async function maybeModel() {
   } catch (e) { console.warn('Tote: no model body', e); }
 }
 
-export async function startHelper() {
+// firstRun: the welcome is over and the walkthrough is about to start, so he keeps his hellos for another day
+export async function startHelper({ firstRun = false } = {}) {
   if (state.settings.tote === false || document.querySelector('.tote')) return;
   wrap = document.createElement('div'); wrap.className = 'tote';
   wrap.innerHTML = '<div class="tote-bubble" hidden></div><canvas aria-label="Tote, your shopping bag helper" role="button" tabindex="0"></canvas>';
@@ -842,7 +850,6 @@ export async function startHelper() {
   shadow.position.y = shadowY;
   // keep the drawing sharp if the corner it sits in changes size
   new ResizeObserver(() => { const w = cvs.clientWidth, h = cvs.clientHeight; if (!w || !h) return; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }).observe(cvs);
-  alive = true;
   await maybeModel();
   requestAnimationFrame(frame);
 
@@ -854,6 +861,8 @@ export async function startHelper() {
   peek.onclick = () => { haptic(); callTote(); };
   moveTo(home().x, home().y, { instant: true });
   if (wantsHidden()) setHidden(true, { save: false });
+  alive = true; // only now: everything he needs to talk and move exists
+
   addEventListener('resize', () => { if (!guiding) goHome(); });
 
   // touch: tap = what do you need · double tap = a trick · hold = ask me / the menu · drag = move him (drop at the bottom to hide)
@@ -893,7 +902,7 @@ export async function startHelper() {
   const follow = e => { if (!alive || hidden) return; const w = wrap.getBoundingClientRect(); glance = [clamp((e.clientX - w.left - SZ.w / 2) / 260, -.8, .8), clamp((e.clientY - w.top - SZ.h / 2) / 300, -.6, .6)]; glanceT = .9; };
   addEventListener('pointerdown', e => { if (!wrap.contains(e.target)) { idleSince = Date.now(); follow(e); } }, { passive: true });
   subscribe(onChange);
-  window.__tote = { alive: () => alive, guide, explain, goHome, say, call: callTote, hide: hideTote, screenTour, turn: setFacing,
+  window.__tote = { alive: () => alive, endGuide: () => { if (!endGuide) return false; endGuide(); return true; }, guide, explain, goHome, say, call: callTote, hide: hideTote, screenTour, turn: setFacing,
     // while you talk to him he stands in the conversation and reacts to it
     hush, mute: v => { muted = v; }, react: (m, f, text) => { wakeUp(false); if (MOVES[m]) play(m, f ? { face: f } : {}); if (text) talkFor(text); },
     front: p => { if (hidden) setHidden(false, { save: false }); wrap.classList.add('tote-show'); moveTo(p.x, p.y); },
@@ -902,7 +911,7 @@ export async function startHelper() {
   // first time on a screen: offer to show you around it
   addEventListener('hashchange', () => setTimeout(() => {
     if (!alive || guiding || document.body.classList.contains('help-mode') || !state.settings.tourDone) return;
-    const v = actions.current?.(); if (!v) return;
+    const v = actions.current?.(); if (!v || guiding || !state.settings.tourDone) return;
     const seenV = state.settings.toteSeen || [];
     if (!seenV.includes(v)) {
       update(s => { s.settings.toteSeen = [...(s.settings.toteSeen || []), v]; }, 'prefs');
@@ -912,7 +921,12 @@ export async function startHelper() {
 
   // a hello, once a day, then anything that needs you today
   const day = new Date().toDateString();
-  if (state.settings.toteHello !== day) {
+  if (firstRun) update(s => { s.settings.toteHello = day; s.settings.toteSeen = [...new Set([...(s.settings.toteSeen || []), 'kitchen'])]; }, 'prefs');
+  else if (!state.settings.tourDone) {
+    // the walkthrough was left part way (closed, refreshed): offer it again
+    update(s => { s.settings.toteHello = day; }, 'prefs');
+    setTimeout(() => say('Hi, I’m Tote! We never finished looking around. Want me to show you the app?', { move: 'bigwave', face: 'joy', urgent: true, keep: true, buttons: [{ label: '🧭 Show me', primary: true, run: () => actions.tour() }, { label: 'No thanks', run: () => update(s => { s.settings.tourDone = true; }, 'prefs') }] }), 1200);
+  } else if (state.settings.toteHello !== day) {
     const h = new Date().getHours();
     setTimeout(() => say(h < 5 ? 'Up late? Me too. Snack run?' : h < 12 ? 'Good morning! I’m Tote, your guide. Tap me any time.' : h < 17 ? 'Hey there! Tap me if you need a hand.' : 'Evening! Need anything for dinner?', { move: h < 5 ? 'yawn' : 'bigwave', urgent: true }), 1500);
     update(s => { s.settings.toteHello = day; }, 'prefs');

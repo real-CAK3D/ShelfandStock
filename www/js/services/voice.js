@@ -1,6 +1,8 @@
 // Tote's voice and ears. In the app both come from the phone itself (its installed voices, its own speech recognizer), so
 // they're free with no word limit. In a browser, the browser's own. Choices are kept on each phone.
 import { toast } from '../ui/dom.js';
+import { brainOn } from './brain.js';
+import { canRecord, recordAndHear, stopRecording } from './ears.js';
 
 const N = () => window.LarderNative;
 const KEY = 'tote.voice';
@@ -45,12 +47,17 @@ export function speak(text, opts = {}) {
 
 // ---------- listening ----------
 const SR = () => window.SpeechRecognition || window.webkitSpeechRecognition;
-export const canListen = () => !!(N()?.hear || N()?.listen || SR());
+const useNukebox = () => voicePrefs().ears === 'nukebox' && brainOn() && canRecord();
+export const canListen = () => !!(N()?.hear || N()?.listen || SR() || useNukebox());
 let rec = null;
-export function stopListening() { try { N()?.hearStop ? N().hearStop() : rec?.abort(); } catch { } }
+export function stopListening() { stopRecording(); try { N()?.hearStop ? N().hearStop() : rec?.abort(); } catch { } }
 // what was said, or ''. quiet = no popups (hands-free)
-export const listen = ({ onPartial, quiet = false } = {}) => new Promise(res => {
+export async function listen(opts = {}) {
   stopSpeaking();
+  if (useNukebox()) { try { return await recordAndHear(opts); } catch (e) { if (!opts.quiet) toast(e.mic ? 'Tote needs the microphone to hear you' : 'nukebox didn’t answer, so I’m using this phone’s ears', { icon: '🎤' }); if (e.mic) return ''; } }
+  return phoneListen(opts);
+}
+const phoneListen = ({ onPartial, quiet = false } = {}) => new Promise(res => {
   if (N()?.hear) {
     const t = setTimeout(() => { window.__heard = window.__hearing = null; res(''); }, 30000);
     window.__hearing = s => onPartial?.(String(s || ''));

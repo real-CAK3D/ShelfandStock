@@ -206,6 +206,7 @@ window.larder = actions;
 // Hardware back (Android wrapper calls this; returns true if something was closed).
 window.larderBack = () => {
   if (document.querySelector('.welcome, .tour-tip')) return true;
+  if (window.__tote?.endGuide?.()) return true;
   if (helpOn()) { exitHelp(); return true; }
   if (sheetOpen()) { closeSheet(); return true; }
   const ins = document.querySelector('.inside'); if (ins) { ins._close?.(); return true; }
@@ -274,6 +275,7 @@ function profileSheet() {
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !reloaded) { reloaded = true; location.reload(); } });
     navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => { });
   }
+  let firstRun = false;
   go('kitchen', {}, { animate: false });
   // food recall alerts: redraw the kitchen or list when fresh recalls arrive
   onRecalls(() => { if (current === 'kitchen' || current === 'list') { const y = view.scrollTop; VIEWS[current].render(view, {}); view.scrollTop = y; } });
@@ -285,15 +287,20 @@ function profileSheet() {
   if (!(state.members || []).length) { const ms = await seedMembers(); update(s => { s.members = ms; }, 'member'); }
   paintMe();
   if (!state.settings.onboarded) {
-    const sample = await welcome();
+    import('./ui/helper.js').catch(() => { }); // start fetching Tote while the welcome is up
+    await welcome();
     if (!me()) await loginScreen();
+    firstRun = true;
     go('kitchen');
-    setTimeout(() => tour(), 450);
   } else if (!me()) await loginScreen();
   paintMe();
   startLive();
   // Tote, the shopping bag helper (3D, loads its library only now)
-  setTimeout(() => import('./ui/helper.js').then(m => m.startHelper()).catch(() => { }), 800);
+  if (firstRun) {
+    // first time here: Tote walks in, says hello and starts the walkthrough himself (the plain one if he can't load)
+    const wait = document.body.appendChild(Object.assign(document.createElement('div'), { className: 'tote-coming', innerHTML: '<img src="vendor/helper/poses/hi.webp" alt=""><b>Tote’s on the way…</b>' }));
+    Promise.race([import('./ui/helper.js').then(m => m.startHelper({ firstRun: true })), new Promise(r => setTimeout(r, 12000))]).catch(() => { }).then(() => { wait.remove(); tour(); });
+  } else setTimeout(() => import('./ui/helper.js').then(m => m.startHelper()).catch(() => { }), 800);
   startNotify();
   startShoppingWatch();
   // receipts and screenshots shared into the app (Share → Shelf & Stock from the Walmart or Hannaford app, Gallery, Messages…)

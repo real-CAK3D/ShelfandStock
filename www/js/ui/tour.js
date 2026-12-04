@@ -6,9 +6,10 @@ import { actions } from '../router.js';
 
 const SLIDES = [
   { art: '🏡', orbit: ['🥛', '🥕', '🧀', '🍞', '🥫', '🍎'], title: 'Welcome to Shelf & Stock', body: 'Your whole house in your pocket: the kitchen, the bathroom, the basement shelves, the garage and the shed, down to the box.' },
+  { tote: 'hi', orbit: ['💬', '🎤', '🛒', '👩‍🍳', '📅', '↩️'].map(x => x === '👩‍🍳' ? '🍳' : x), title: 'Meet Tote', body: 'Your kitchen helper. Just tell Tote: “ate 2 eggs, need bread”. Tote keeps the shelves and the list, plans meals, and talks you through recipes.' },
   { art: '📅', orbit: ['🦃', '🎄', '🏈', '🥞', '🎂', '🌮'], title: 'Plan meals & gatherings', body: 'Put dinners and holidays on the calendar. Shelf & Stock checks your shelves and builds the shopping list for you.' },
-  { art: '👩‍🍳', orbit: ['🍝', '🥗', '🍪', '🍲', '🥧', '🍳'], title: 'Cook with what you have', body: 'Recipes show what you can make right now, rescue food before it expires, and list only what you’re missing.' },
-  { art: '🏷️', orbit: ['📷', '📦', '⏰', '✅', '🛒', '📍'], title: 'Real labels, real dates', body: 'Scan barcodes for real product labels and nutrition. Keep each batch’s printed date so “use soon” means something.' },
+  { tote: 'yay', orbit: ['🍝', '🥗', '🍪', '🍲', '🥧', '🍳'], title: 'Cook with Tote', body: 'See what you can make right now with what you have. Then Tote reads you each step, sets the timers, and answers while your hands are full.' },
+  { tote: 'point', orbit: ['📷', '📦', '⏰', '✅', '🛒', '📍'], title: 'Real labels, real dates', body: 'Scan barcodes for real product labels and nutrition. Keep each batch’s printed date so “use soon” means something.' },
 ];
 
 export function welcome() {
@@ -16,7 +17,7 @@ export function welcome() {
     const el = document.createElement('div');
     el.className = 'welcome wood-dark';
     el.innerHTML = `
-      <div class="slides">${SLIDES.map((s, i) => `<div class="slide ${i === 0 ? 'cur' : ''}"><div class="art">${s.art}<div class="orbit">${s.orbit.map((o, j) => { const a = (j / s.orbit.length) * Math.PI * 2; return `<span style="left:${50 + 46 * Math.cos(a)}%;top:${50 + 46 * Math.sin(a)}%;margin:-18px 0 0 -18px">${o}</span>`; }).join('')}</div></div><h1>${esc(s.title)}</h1><p>${esc(s.body)}</p></div>`).join('')}</div>
+      <div class="slides">${SLIDES.map((s, i) => `<div class="slide ${i === 0 ? 'cur' : ''}"><div class="art">${s.tote ? `<img class="w-tote" src="vendor/helper/poses/${s.tote}.webp" alt="Tote, a friendly paper grocery bag">` : s.art}<div class="orbit">${s.orbit.map((o, j) => { const a = (j / s.orbit.length) * Math.PI * 2; return `<span style="left:${50 + 46 * Math.cos(a)}%;top:${50 + 46 * Math.sin(a)}%;margin:-18px 0 0 -18px">${o}</span>`; }).join('')}</div></div><h1>${esc(s.title)}</h1><p>${esc(s.body)}</p></div>`).join('')}</div>
       <div class="foot">
         <div class="wdots">${SLIDES.map((_, i) => `<i class="${i === 0 ? 'on' : ''}"></i>`).join('')}</div>
         <div data-nav style="width:100%;max-width:360px;display:flex;gap:10px"><button class="btn btn-wood grow" data-skip style="background:rgba(255,255,255,.08)">Skip</button><button class="btn btn-brass grow" data-next>Next</button></div>
@@ -54,6 +55,7 @@ export function welcome() {
 }
 
 export const STEPS = [
+  { view: 'kitchen', sel: null, title: 'Hi, I’m Tote! 👋', body: 'Welcome to your kitchen! I live here and I’ll help with everything. Let me show you around. It takes about a minute.' },
   { view: 'kitchen', sel: '[data-tour=scene]', title: 'This is your kitchen', body: 'Every door opens. Tap one to swing it open and see what’s on each shelf. Badges show counts — orange means something expires soon, red means it already did.' },
   { view: 'kitchen', sel: '[data-tour=fridge]', title: 'The fridge', body: 'Top shelf, the sliding fresh box, the small and bottom shelves, two drawers, and the door bins (swipe to them), each tracked separately. The freezer drawer sits below it.' },
   { view: 'kitchen', sel: '[data-tour=cabinets]', title: 'Cabinets & pantry', body: 'Baking and spices, canned goods, snacks, pots and pans. Rename them to match your real kitchen in Settings.' },
@@ -61,19 +63,20 @@ export const STEPS = [
   { view: 'kitchen', sel: '[data-tour=house]', title: 'Every room of the house', body: 'Kitchen, Bathroom, Basement, Garage and Shed each have their own walls to swipe through. In the kitchen, swipe right from the stove for the pantry closet and the garage fridges.' },
   { view: 'kitchen', sel: '[data-act=me]', title: 'That’s you', body: 'Everything you do is signed with your name, so the house sees things like “Andrew requested coffee”. Tap your picture to switch person or change your PIN.' },
   { view: 'kitchen', sel: '[data-act=help]', title: 'Help, anytime', body: 'Tap ? and then tap anything on screen. I’ll hop over and tell you what it is and how to use it.' },
-  { view: 'kitchen', sel: null, title: 'I’m Tote, your guide', body: 'Tap me for help, a tour of whatever screen you’re on, or a tip. Hold me to ask me anything. Drag me wherever you like; drop me at the bottom and I’ll hide. Tap the little bag to call me back.' },
+  { view: 'kitchen', sel: '[data-quick]', title: 'Just tell me', body: 'Type here, or tap me and talk: “used the last of the milk”, “need bread”, “plan tacos for Friday”, “what can I make with chicken?” I’ll do it.' },
+  { view: 'kitchen', sel: null, title: 'Calling me', body: 'Tap me any time. Hold me for my voice and more. Drag me wherever you like; drop me at the bottom and I’ll hide. Tap the little bag to call me back. Made a mistake? Look for the round ↩️ button, it undoes anything.' },
   { view: 'kitchen', sel: '.fab', title: 'Add groceries', body: 'Search 200+ foods, scan a barcode for the real label and nutrition, or add anything custom. Shelf & Stock suggests the shelf and an expiration date.' },
   { view: 'kitchen', sel: '[data-act=search]', title: 'Find anything', body: '“Where’s the cinnamon?” Search shows the exact cabinet and shelf, then opens it with the item highlighted.' },
   { view: 'stock', sel: '.tab[data-v=stock]', title: 'Stock', body: 'Everything in one list. Filter just the fridge, just one cabinet, one aisle, things expiring soon, or undated items you still need to label.' },
-  { view: 'recipes', sel: '.tab[data-v=recipes]', title: 'Recipes', body: '“Cook now” ranks recipes by what you have. Open one to see what’s missing, where each ingredient is, and add the rest to your list in one tap.' },
-  { view: 'plan', sel: '[data-tour=calendar]', title: 'Plan the week, and the year', body: 'Meals, gatherings and holidays. Auto-plan fills your dinners using food that’s about to expire. Gatherings scale recipes to your guest count.' },
+  { view: 'recipes', sel: '.tab[data-v=recipes]', title: 'Recipes', body: 'Ranked by what you have. Open one to see what’s missing and where things are, or save one from Allrecipes. Tap “Cook it with Tote” and I’ll walk you through it.' },
+  { view: 'plan', sel: '[data-tour=calendar]', title: 'Plan the week, and the year', body: 'Meals, gatherings and holidays. The 2-week planner fills your dinners using food that’s about to expire. Or just tell me what you’re having.' },
   { view: 'list', sel: '[data-tour=list-add]', title: 'Shopping list', body: 'Tick items off in the store. At home, tap “Put away” and they go into your kitchen, then read the real dates off the packages.' },
   { view: 'kitchen', sel: null, title: 'You’re all set! 🎉', body: 'Try opening the fridge first. You can replay this tour anytime from Settings.' },
 ];
 
 export async function tour() {
   // Tote walks you through it himself when he's up (he starts a moment after sign-in)
-  for (let k = 0; k < 30 && !window.__tote?.alive(); k++) await new Promise(r => setTimeout(r, 100));
+  for (let k = 0; k < 20 && !window.__tote?.alive(); k++) await new Promise(r => setTimeout(r, 100));
   if (window.__tote?.alive()) return window.__tote.guide(STEPS.map(s => ({ ...s })), { onEnd: () => { update(s => { s.settings.tourDone = true; }, 'tour'); actions.go('kitchen'); } });
   let i = 0;
   const blocker = Object.assign(document.createElement('div'), { className: 'tour-blocker' });

@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { hear } from './tote-ears.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), KEYFILE = path.join(HERE, 'tote-brain.key');
 const PORT = 8377, MODEL = process.env.TOTE_MODEL || 'gemma4:latest', OLLAMA = 'http://127.0.0.1:11434';
@@ -34,10 +35,16 @@ http.createServer(async (req, res) => {
   const cors = ORIGINS.has(origin) ? { 'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Headers': 'authorization, content-type', 'Access-Control-Allow-Methods': 'POST', 'Access-Control-Allow-Private-Network': 'true', Vary: 'Origin' } : {};
   const send = (code, obj) => { res.writeHead(code, { 'Content-Type': 'application/json', ...cors }); res.end(JSON.stringify(obj)); };
   if (req.method === 'OPTIONS') { res.writeHead(204, cors); return res.end(); }
-  if (req.method !== 'POST' || req.url !== '/ask') return send(404, { error: 'not here' });
+  if (req.method !== 'POST' || !['/ask', '/hear'].includes(req.url)) return send(404, { error: 'not here' });
   if (!same((req.headers.authorization || '').replace(/^Bearer /, ''), KEY)) return send(401, { error: 'wrong key' });
-  let raw = ''; for await (const c of req) { raw += c; if (raw.length > 20000) return send(413, { error: 'too long' }); }
+  let raw = ''; for await (const c of req) { raw += c; if (raw.length > (req.url === '/hear' ? 1400000 : 20000)) return send(413, { error: 'too long' }); }
   let b; try { b = JSON.parse(raw); } catch { return send(400, { error: 'bad request' }); }
+  if (req.url === '/hear') {
+    if (typeof b.audio !== 'string') return send(400, { error: 'bad request' });
+    if (busy >= 3) return send(429, { error: 'busy' });
+    busy++;
+    try { return send(200, { text: await hear(Buffer.from(b.audio, 'base64'), Array.isArray(b.words) ? b.words.slice(0, 80).map(w => String(w).slice(0, 40)) : []) }); } catch (e) { console.error('hear:', e.message); return send(502, { error: 'couldn’t hear' }); } finally { busy--; }
+  }
   const system = SYSTEM[b.task]; if (!system || typeof b.text !== 'string') return send(400, { error: 'bad request' });
   if (busy >= 3) return send(429, { error: 'busy' });
   busy++;

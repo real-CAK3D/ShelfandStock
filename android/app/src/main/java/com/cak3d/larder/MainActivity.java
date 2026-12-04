@@ -69,7 +69,7 @@ public class MainActivity extends Activity {
 
     private WebView web;
     private ValueCallback<Uri[]> fileCb;
-    private PermissionRequest pendingPerm;
+    private PermissionRequest pendingPerm, pendingMic;
     private GeolocationPermissions.Callback geoCb;
     private String geoOrigin;
 
@@ -144,6 +144,12 @@ public class MainActivity extends Activity {
             public void onPermissionRequest(PermissionRequest request) {
                 runOnUiThread(() -> {
                     for (String r : request.getResources()) {
+                        // Tote listening through nukebox: only the app's own page, and only with the microphone permission already given
+                        if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(r) && String.valueOf(request.getOrigin()).startsWith(ORIGIN)) {
+                            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) request.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+                            else { pendingMic = request; requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQ_MIC); }
+                            return;
+                        }
                         if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(r)) {
                             if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
                                 request.grant(new String[]{PermissionRequest.RESOURCE_VIDEO_CAPTURE});
@@ -627,6 +633,11 @@ public class MainActivity extends Activity {
             for (int g : grants) if (g == PackageManager.PERMISSION_GRANTED) ok = true;
             geoCb.invoke(geoOrigin, ok, false);
             geoCb = null;
+            return;
+        }
+        if (req == REQ_MIC && pendingMic != null) {
+            if (grants.length > 0 && grants[0] == PackageManager.PERMISSION_GRANTED) pendingMic.grant(new String[]{PermissionRequest.RESOURCE_AUDIO_CAPTURE}); else pendingMic.deny();
+            pendingMic = null;
             return;
         }
         if (req == REQ_MIC) {

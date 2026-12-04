@@ -6,7 +6,7 @@ const KEY = 'tote.brain';
 export function brainPrefs() { try { return { url: '', token: '', ...JSON.parse(localStorage.getItem(KEY) || '{}') }; } catch { return { url: '', token: '' }; } }
 export function setBrain(p) { try { localStorage.setItem(KEY, JSON.stringify({ ...brainPrefs(), ...p })); } catch { } }
 export const brainOn = () => /^https:\/\//.test(brainPrefs().url) && !!brainPrefs().token;
-async function post(path, body, ms = 45000) {
+export async function post(path, body, ms = 45000) {
   const p = brainPrefs(), ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms);
   try {
     const r = await fetch(p.url.replace(/\/+$/, '') + path, { method: 'POST', signal: ctl.signal, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + p.token }, body: JSON.stringify(body) });
