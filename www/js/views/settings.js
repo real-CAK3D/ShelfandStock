@@ -1,5 +1,6 @@
 // Settings: a menu of pages (look, cooking, storage by room, people, stores, notifications, sync, report, backup).
 
+import { foldOpen } from '../ui/fold.js';
 import { state, update, replaceState, resetAll, seedSample, uid, migrate, APP_VERSION } from '../store.js';
 import { ZONE_KINDS, suggestSection, HOUSE_ROOMS } from '../data/layout.js';
 import { FOOD_BY_ID, searchFoods } from '../data/foods.js';
@@ -28,7 +29,7 @@ const PAGES = {
 // Hardware/browser back: step out one level. Returns true if it handled it.
 export function back() {
   if (!host || !host.querySelector('.settings-page')) return false;
-  if (zone) zone = null; else if (room) room = null; else if (page) page = ''; else return false;
+  if (zone) zone = null; else if (room) room = null; else if (page && !foldOpen()) page = ''; else return false;
   render(host); host.scrollTop = 0; return true;
 }
 
@@ -40,7 +41,7 @@ function rooms() {
 }
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const itemsIn = z => state.items.filter(i => z.sections.some(s => s.id === i.sectionId)).length;
-const row = (key, val, title, sub, lead = '') => `<button class="setting set-row" data-${key}="${attr(val)}">${lead}<div class="grow"><b>${title}</b><small>${sub}</small></div>${icon('next')}</button>`;
+const row = (key, val, title, sub, lead = '') => `<button class="setting set-row${foldOpen() && key === 'page' && val === page ? ' fo-on' : ''}" data-${key}="${attr(val)}">${lead}<div class="grow"><b>${title}</b><small>${sub}</small></div>${icon('next')}</button>`;
 
 function home(s) {
   const si = syncInfo(), people = (state.members || []).map(m => m.name);
@@ -222,8 +223,9 @@ export function render(root, params = {}) {
   const s = state.settings;
   // coming from another tab starts at the menu, unless a page was asked for
   if (params.page !== undefined || !root.querySelector('.settings-page')) { page = params.page || ''; room = null; zone = null; }
+  if (foldOpen() && !page) page = Object.keys(PAGES)[0];
   host = root;
-  root.innerHTML = `<div class="pad settings-page">${page ? body(s) : home(s)}</div>`;
+  root.innerHTML = `<div class="pad settings-page">${foldOpen() ? `<div class="fo-side">${home(s)}</div><div class="fo-main${room || zone ? '' : ' fo-root'}">${body(s)}</div>` : page ? body(s) : home(s)}</div>`;
 
   root.onclick = async e => {
     const nav = e.target.closest('[data-page],[data-room],[data-zone],[data-set-back]');

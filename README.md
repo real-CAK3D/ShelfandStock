@@ -21,7 +21,7 @@
 - **Receipts & prices** – scan a receipt (on-phone OCR) to save prices per store; see the cheapest store for each item and an estimated trip total.
 - **Read dates off packages** – point the camera at "BEST BY 03/14/27" and the date and type fill in.
 - **This week** – spending, waste (and its cost), meals cooked and who pitched in.
-- **Notifications & widget (Android)** – background notices for store runs, "at the store", requests and run-outs, with a "list closes soon" reminder; a home-screen widget with the list and what to use soon.
+- **Notifications & widget (Android)** – background notices for store runs, "at the store", requests and run-outs, with a "list closes soon" reminder; a home-screen widget with the list.
 - **3D icons** – Microsoft Fluent Emoji 3D bundled offline (or use the phone emoji).
 - **Clyde** – water bowl, food bowl and a bone for his treats.
 - **Holiday themes** – automatic seasonal colors and decorations (or pick one / turn off).

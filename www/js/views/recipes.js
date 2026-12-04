@@ -1,5 +1,6 @@
 // Recipes matched against what's actually in the kitchen.
 
+import { wide } from '../ui/fold.js';
 import { state, update, allRecipes, recipeById, recipeMatch, addToList, fmtQty, scaleQty, itemStatus, saveEvent, uid, today, removeItem, adjustQty, fmtDate, who } from '../store.js';
 import { MEAL_TYPES } from '../data/recipes.js';
 import { matchFood, FOOD_BY_ID } from '../data/foods.js';
@@ -187,12 +188,12 @@ export async function openRecipe(id, fromEl) {
           })()}
           ${r.steps?.length ? `<button class="btn btn-brass btn-block" data-cook style="margin:10px 0 4px">👩‍🍳 Cook it with Tote</button>` : ''}
           ${r.url ? `<p class="small muted" style="margin:6px 0">From <a href="${attr(r.url)}" target="_blank" rel="noopener">${esc(r.site || 'the original page')}</a>${r.by ? ` · by ${esc(r.by)}` : ''}</p>` : ''}
-          <h3 style="margin:14px 0 4px">Ingredients</h3>
+          ${wide('<div class="fo-two fo-recipe"><div>')}<h3 style="margin:14px 0 4px">Ingredients</h3>
           <div>${m.rows.map(x => { const k = x.have ? 'have' : x.short ? 'short' : x.ing.optional ? 'opt' : 'miss'; const where = x.stock[0]; return `<div class="ing ${k}"><span class="mark">${x.have ? '✓' : x.short ? '½' : x.ing.optional ? '–' : '✕'}</span><span class="grow"><b style="font-weight:600">${fmtQty(scale(x.ing.qty))} ${esc(x.ing.unit)}</b> ${esc(x.ing.name)}${x.ing.note ? ` <span class="muted">· ${esc(x.ing.note)}</span>` : ''}${x.ing.optional ? ' <span class="muted">(optional)</span>' : ''}
             <div class="where">${where ? `${where.foodId !== x.food?.id ? `<b>${esc(where.name)}</b> · ` : ''}📍 <button data-where="${where.id}">${esc(crumb(where))}</button> · ${fmtQty(where.qty)} ${esc(where.unit)}${x.short ? ` · <span style="color:var(--honey);font-weight:700">need ${fmtQty(x.short)} ${esc(x.ing.unit)} more</span>` : ''}${x.expiring ? ' · <span style="color:var(--honey);font-weight:700">use soon</span>' : ''}` : x.staple ? 'Pantry staple' : x.have ? '' : 'Not in your kitchen'}</div></span>
             ${!x.have ? `<button class="btn btn-ghost btn-sm" data-one="${attr(x.food?.name || x.ing.name)}" data-q="${x.short || x.need}" data-u="${attr(x.ing.unit)}">${icon('plus')}</button>` : ''}</div>`; }).join('')}</div>
-          <h3 style="margin:18px 0 10px">Steps</h3>
-          <ol class="steps">${r.steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>
+          ${wide('</div><div>')}<h3 style="margin:18px 0 10px">Steps</h3>
+          <ol class="steps">${r.steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>${wide('</div></div>')}
           ${r.video ? `<a class="btn btn-ghost btn-block" href="${attr(r.video)}" target="_blank" rel="noopener">▶ Watch video</a>` : ''}
           ${['user', 'mealdb', 'web'].includes(r.source) && recipeById(r.id) ? `<button class="btn btn-ghost btn-block btn-sm" data-delete style="margin-top:10px;color:var(--tomato)">${icon('trash')} Remove from my book</button>` : ''}
           ${r.source === 'mealdb' ? '<p class="small muted" style="text-align:center">Recipe via TheMealDB</p>' : ''}`;

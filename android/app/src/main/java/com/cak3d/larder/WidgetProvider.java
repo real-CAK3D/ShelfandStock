@@ -133,9 +133,8 @@ public class WidgetProvider extends AppWidgetProvider {
                 String day = t.optString("date"), today = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
                 if (day.equals(today)) out.add(new Alert("trip", name(w, t.optString("by")) + " is going to " + (t.optString("store").isEmpty() ? "the store" : t.optString("store")) + " today", 0));
             }
-            String low = names(w.optJSONArray("low")), bad = names(w.optJSONArray("bad"));
+            String low = names(w.optJSONArray("low"));
             if (!low.isEmpty()) out.add(new Alert("low", "Running low: " + low, 0));
-            if (!bad.isEmpty()) out.add(new Alert("bad", "Use soon: " + bad, 0));
         } catch (Exception ignored) { }
         // off in the settings, or already seen (what's always true, like low stock, stays quiet for a day once seen)
         long seen = p.getLong("widgetSeen", 0); JSONObject lights; try { lights = new JSONObject(p.getString("lights", "{}")); } catch (Exception e) { lights = new JSONObject(); }
@@ -184,7 +183,7 @@ public class WidgetProvider extends AppWidgetProvider {
         p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1.8f * d); p.setColor(0xAA23408E); android.graphics.Path u = new android.graphics.Path(); u.moveTo(0, 38 * d); u.quadTo(tw * .4f, 34 * d, tw * .7f, 38 * d); u.quadTo(tw * .9f, 40 * d, tw, 36 * d); k.drawPath(u, p);
         v.setImageViewBitmap(R.id.widget_title, t);
         // the light
-        List<Alert> al = alerts(c); List<String> kinds = new ArrayList<>(); for (String kd : new String[]{"note", "trip", "atstore", "new", "low", "bad"}) for (Alert a : al) if (a.kind.equals(kd) && !kinds.contains(kd)) kinds.add(kd);
+        List<Alert> al = alerts(c); List<String> kinds = new ArrayList<>(); for (String kd : new String[]{"note", "trip", "atstore", "new", "low"}) for (Alert a : al) if (a.kind.equals(kd) && !kinds.contains(kd)) kinds.add(kd);
         v.removeAllViews(R.id.widget_light);
         if (kinds.isEmpty()) { RemoteViews f = new RemoteViews(c.getPackageName(), R.layout.widget_light); f.setImageViewBitmap(R.id.light_img, bulb(0xFF9A9080, false)); v.addView(R.id.widget_light, f); }
         else for (String kd : kinds) for (int n = 0; n < ("note".equals(kd) ? 3 : 2); n++) for (int on = 1; on >= 0; on--) { RemoteViews f = new RemoteViews(c.getPackageName(), R.layout.widget_light); f.setImageViewBitmap(R.id.light_img, bulb(color(c, kd), on == 1)); v.addView(R.id.widget_light, f); }

@@ -1,6 +1,7 @@
 // Shopping list: tick things off in the store, then "put away" to move them into the kitchen
 // and read their real dates off the packages.
 
+import { wide } from '../ui/fold.js';
 import { state, update, subscribe, addToList, checkOffToStock, suggestions, catOf, fmtQty, sectionById, tint, activeTrips, priceInfo, money, myTripStore, storeName, aisleAt, setAisle, aisleOrder, subsFor, stillGood } from '../store.js';
 import { attachPicker, subsSheet } from '../ui/foodpicker.js';
 import { isShopping, startShopping, stopShopping, isLate } from '../services/shopping.js';
@@ -60,7 +61,7 @@ export function render(root) {
   root.innerHTML = `
     ${tripBannerHTML()}
     <div data-live>${liveStripHTML()}</div>
-    <div class="row" style="margin:12px 12px 0;gap:8px">${mineTrip ? '' : `<button class="btn btn-wood wood-mid grow" data-trip-new>🚗 I'm going to the store</button>`}<button class="btn btn-ghost ${mineTrip ? 'grow' : ''}" data-receipt>🧾 Add receipt</button></div>
+    ${wide('<div class="fo-two fo-list"><div>')}<div class="row" style="margin:12px 12px 0;gap:8px">${mineTrip ? '' : `<button class="btn btn-wood wood-mid grow" data-trip-new>🚗 I'm going to the store</button>`}<button class="btn btn-ghost ${mineTrip ? 'grow' : ''}" data-receipt>🧾 Add receipt</button></div>
     <button class="btn btn-sage btn-block" style="margin:8px 12px 0;width:calc(100% - 24px)" data-shopmode>🛒 ${isShopping() ? 'Back to my shopping list' : 'Start shopping (full screen)'}</button>
     <div class="row" style="margin:8px 12px 0;gap:8px"><button class="btn btn-ghost btn-sm grow" data-unitprice>⚖️ Which is cheaper?</button><button class="btn btn-ghost btn-sm grow" data-recipephoto>📖 Recipe photo</button><button class="btn btn-ghost btn-sm grow ${recalls.length ? 'recall-btn' : ''}" data-recalls>🛡️ ${recalls.length ? `${recalls.length} recall${recalls.length > 1 ? 's' : ''} to check` : 'Recalls'}</button></div>
     <div class="row" style="margin:8px 12px 0;gap:8px"><button class="btn btn-ghost btn-sm grow" data-fromcart>🛒 List from a cart</button><button class="btn btn-ghost btn-sm grow" data-fillcart>📤 Fill a pickup cart</button></div>
@@ -70,14 +71,14 @@ export function render(root) {
     ${checks.length ? `<div class="section-title"><h2>Time to check</h2></div><p class="small muted" style="margin:-6px 16px 8px">You asked to be reminded about these. Running low, or still good?</p><div class="stagger">${checks.map(s => `<div class="sugg" style="${tint(FOOD_BY_ID[s.foodId]?.cat)}"><span class="em" style="width:40px;height:40px;border-radius:11px;display:grid;place-items:center">${s.emoji}</span><span class="t"><b>${esc(s.name)}</b><small>${s.icon} ${esc(s.reason)}</small></span><button class="btn btn-ghost btn-sm" data-stillgood="${s.itemId}">Still good</button><button class="btn btn-sage btn-sm" data-sugg="${sugg.indexOf(s)}">Buy</button></div>`).join('')}</div>` : ''}
     ${sugg.length ? `<div class="chips" style="margin-top:8px">${sugg.filter(x => x.group !== 'check').slice(0, 8).map(x => `<button class="chip" data-sugg="${sugg.indexOf(x)}" title="${attr(x.reason)}">${x.emoji} ${esc(x.name)} <span class="n">${x.icon}</span></button>`).join('')}</div>` : ''}
     ${done.length ? `<div style="margin:12px 12px 0"><button class="btn btn-sage btn-block" data-putaway>📦 Put away ${done.length} item${done.length > 1 ? 's' : ''} &amp; date them</button></div>` : ''}
-    <div class="notepad-top wood-dark" style="margin-top:14px"></div>
+    ${wide('</div><div>')}<div class="notepad-top wood-dark" style="margin-top:14px"></div>
     <div class="notepad" style="margin-top:0">
       ${open.length ? `<div class="seg seg-sm list-group" style="margin:6px 16px 6px 56px;width:auto" data-listgroup><button class="${byStore ? 'on' : ''}" data-v="store">🏪 By store</button><button class="${byStore ? '' : 'on'}" data-v="aisle">🥬 By aisle</button></div>` : ''}
       ${open.length ? sections.map(sec => `
         <div class="group-h list-sec" style="margin:4px 16px 2px 56px">${sec.emoji} ${esc(sec.name)} <span class="n">${sec.items.length}</span>${sec.total ? `<span class="sec-total">≈ ${money(sec.total)}</span>` : ''}</div>
         ${sec.items.map(row).join('')}`).join('') : `<div class="empty"><span class="big">📝</span>Your list is empty.<br><span class="small">Add things above, or grab suggestions below.</span></div>`}
     </div>
-    ${open.length ? `<div class="row" style="margin:0 12px;gap:8px"><button class="btn btn-ghost grow btn-sm" data-receipt>🧾 Scan receipt</button><button class="btn btn-ghost grow btn-sm" data-share>${icon('share')} Share list</button><button class="btn btn-ghost grow btn-sm" data-clear>${icon('trash')} Clear all</button></div>` : ''}
+    ${open.length ? `<div class="row" style="margin:0 12px;gap:8px"><button class="btn btn-ghost grow btn-sm" data-receipt>🧾 Scan receipt</button><button class="btn btn-ghost grow btn-sm" data-share>${icon('share')} Share list</button><button class="btn btn-ghost grow btn-sm" data-clear>${icon('trash')} Clear all</button></div>` : ''}${wide('</div></div>')}
     ${perish.length ? `<div class="section-title"><h2>Pick up while you're out</h2></div><p class="small muted" style="margin:-6px 16px 8px">Going bad soon or down to the last one.</p><div class="stagger">${(morePerish ? perish : perish.slice(0, 5)).map(suggRow).join('')}</div>${perish.length > 5 ? `<button class="btn btn-ghost btn-sm btn-block" style="width:auto;margin:0 12px" data-moreperish>${morePerish ? 'Show fewer' : `Show all ${perish.length}`}</button>` : ''}` : ''}
     ${season.length ? `<div class="section-title"><h2>🌱 In season now</h2></div><p class="small muted" style="margin:-6px 16px 8px">Usually cheaper and tastier this month. Tap to add.</p><div class="chips" data-tour="season">${season.slice(0, 14).map(f => `<button class="chip" data-season-add="${f.id}" style="${tint(f.cat)}">${f.emoji} ${esc(f.name)}</button>`).join('')}</div>` : ''}
     ${restock.length ? `<div class="section-title"><h2>You should get</h2><button class="link" data-addall>Add all</button></div><div class="stagger">${(moreRestock ? restock : restock.slice(0, 6)).map(suggRow).join('')}</div>${restock.length > 6 ? `<button class="btn btn-ghost btn-sm btn-block" style="width:auto;margin:0 12px 16px" data-morerestock>${moreRestock ? 'Show fewer' : `Show all ${restock.length}`}</button>` : ''}` : ''}

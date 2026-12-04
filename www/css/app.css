@@ -1197,3 +1197,56 @@ body:has(.inside) .tote:not(.tote-show):not(.tote-guide), body:has(.inside) .und
 .talk-form { display: flex; gap: 8px; padding: 8px 0 4px; }
 .talk-form .input { flex: 1; min-width: 0; } [data-mic].on { background: var(--tomato-2); }
 @keyframes toteOut { to { opacity: 0; transform: scale(.8) translateY(6px); } }
+
+/* ---------- an opened Fold (ui/fold.js sets fold-open; no other device ever has it) ---------- */
+html.fold-open #app { max-width: none; box-shadow: none; }
+html.fold-open .tabbar { left: 0; transform: none; width: 100%; max-width: none; }
+html.fold-open .fab, html.fold-open .undo-btn { right: 18px; }
+html.fold-open .sheet { max-width: 800px; }
+html.fold-open .sheet.shop-full { max-width: none; }
+html.fold-open .inside { max-width: none; }
+html.fold-open .fo-top { display: grid; grid-template-columns: 1fr 1fr; align-items: center; padding-right: 2px; }
+html.fold-open .fo-top .hero-greet { padding: 10px 18px 2px; }
+html.fold-open .house-tabs, html.fold-open .room-tabs { margin-top: 8px; }
+html.fold-open .room-tabs { margin-bottom: 0; }
+/* the whole room on one screen */
+html.fold-open .rooms.fo-all { display: block; overflow: visible; padding: 8px 0 0; scroll-snap-type: none; }
+html.fold-open .fo-row { display: flex; height: calc(35.4vw + 26px); }
+html.fold-open .fo-row.fo-big { height: calc(44vw + 26px); }
+html.fold-open .fo-row .room { display: flex; flex-direction: column; min-width: 0; }
+html.fold-open .fo-row .wall { zoom: .8; margin: 0; border-radius: 0; aspect-ratio: auto; flex: 1; min-height: 0; box-shadow: none; }
+html.fold-open .fo-row.fo-big .wall { zoom: 1; }
+html.fold-open .fo-row .wall .label { font-size: 11px; }
+html.fold-open .fo-row { background: var(--paper-2); box-shadow: 0 2px 8px rgba(60,30,10,.18); position: relative; }
+html.fold-open .fo-cap { flex: 0 0 26px; height: 26px; font-weight: 700; font-size: 12px; color: var(--ink-2); }
+html.fold-open .fo-cap .n { opacity: .65; font-size: 11px; }
+html.fold-open .rooms.fo-all + .room-dots, html.fold-open .rooms.fo-all + .room-dots + p { display: none; }
+/* one wall, up close */
+html.fold-open .rooms:not(.fo-all) .wall { width: min(calc(100% - 24px), calc(100vh - 385px)); margin-left: auto; margin-right: auto; }
+html.fold-open .storage-row { grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); }
+html.fold-open .house-tab { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 9px 6px; }
+html.fold-open .fo-top .hero-greet h2 { font-size: 22px; }
+html.fold-open .fo-top .hero-greet p { font-size: 12.5px; margin-top: 2px; }
+html.fold-open .fo-top .quick-say { margin-top: 8px; }
+/* lists and cards use the width */
+html.fold-open [data-list] .stagger { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 10px; }
+html.fold-open .rgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+html.fold-open .sheet .rgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+html.fold-open .fo-two { display: grid; align-items: start; }
+html.fold-open .fo-plan { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); }
+html.fold-open .fo-list { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); }
+html.fold-open .fo-list .notepad { margin-right: 12px; }
+html.fold-open .settings-page { display: grid; grid-template-columns: minmax(0, 320px) minmax(0, 1fr); gap: 16px; align-items: start; }
+html.fold-open .set-row.fo-on { background: var(--honey-2); margin: 0 -14px; padding-left: 14px; padding-right: 14px; width: calc(100% + 28px); }
+/* the fridge with both doors open */
+html.fold-open .fr-tabs, html.fold-open .fr-hint { display: none; }
+html.fold-open .fr-pager { overflow: visible; scroll-snap-type: none; margin: 0 -6px; align-items: flex-start; }
+html.fold-open .fr-page { padding: 0 6px 8px; flex: 1 1 0; }
+html.fold-open .fr-page.fr-main { flex-grow: 1.9; }
+html.fold-open .fo-root .set-head .icon-btn { display: none; }
+html.fold-open .fo-banners { display: grid; grid-template-columns: 1fr 1fr; padding-bottom: 2px; }
+html.fold-open .fo-banners > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+html.fold-open .fo-house { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); align-items: start; }
+html.fold-open #view > .agenda { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
+html.fold-open .fo-recipe { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px; }
+html.fold-open .fo-recipe h3 { margin: 14px 0 8px !important; }

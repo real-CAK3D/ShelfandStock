@@ -268,6 +268,10 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public String openedAt() { Intent i = getIntent(); String s = i == null ? null : i.getStringExtra("open"); if (i != null) i.removeExtra("open"); return s == null ? "" : s; }
 
+        // A phone with a hinge (the app lays itself out wider while one is opened)
+        @JavascriptInterface
+        public boolean isFoldable() { return Build.VERSION.SDK_INT >= 30 && getPackageManager().hasSystemFeature("android.hardware.sensor.hinge_angle"); }
+
         // Whatever was shared into the app since the page last asked (JSON: images as base64 JPEG, text), once.
         @JavascriptInterface
         public String takeShared() { String s = sharedJson; sharedJson = null; return s == null ? "" : s; }

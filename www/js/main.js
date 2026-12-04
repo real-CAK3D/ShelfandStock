@@ -23,6 +23,7 @@ import { startLive, onLive, setDoing, announce, reconnectLive } from './services
 import { startStoreWatch, onHere } from './services/stores.js';
 import { liveStripHTML, liveSheet, line } from './ui/house.js';
 import { photoFromFile } from './services/vision.js';
+import { startFold } from './ui/fold.js';
 import * as kitchen from './views/kitchen.js';
 import * as stock from './views/stock.js';
 import * as recipes from './views/recipes.js';
@@ -212,6 +213,7 @@ window.larderBack = () => {
   if (sheetOpen()) { closeSheet(); return true; }
   const ins = document.querySelector('.inside'); if (ins) { ins._close?.(); return true; }
   if (current === 'settings' && settings.back()) return true;
+  if (current === 'kitchen' && kitchen.back()) { go('kitchen', {}, { animate: false }); return true; }
   if (current !== 'kitchen') { go('kitchen'); return true; }
   return false;
 };
@@ -220,6 +222,7 @@ window.addEventListener('popstate', () => { if (window.larderBack()) history.pus
 
 startUndoLog(); startUndo(); offerUndo(() => justChanged() ? () => doUndo() : null);
 window.addEventListener('resize', placeGlow);
+startFold(() => { placeGlow(); go(current, {}, { animate: false }); });
 document.documentElement.dataset.wood = state.settings.wood;
 subscribe(() => { document.documentElement.dataset.wood = state.settings.wood; });
 

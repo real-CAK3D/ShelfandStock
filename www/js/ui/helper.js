@@ -409,7 +409,9 @@ async function buildPuppet() {
     await Promise.all(Object.entries(m.parts).map(async ([n, p]) => { const tx = await load.loadAsync(base + p.file); tx.colorSpace = T.SRGBColorSpace; tex[n] = tx; }));
     const bag = new T.Group();
     const piece = (n, z) => {
-      const p = m.parts[n], mesh = new T.Mesh(new T.PlaneGeometry(p.w * k, p.h * k), new T.MeshBasicMaterial({ map: tex[n], transparent: true, alphaTest: .04, side: T.DoubleSide }));
+      const p = m.parts[n], mesh = new T.Mesh(new T.PlaneGeometry(p.w * k, p.h * k), new T.MeshBasicMaterial({ map: tex[n], transparent: true, alphaTest: .04, side: T.DoubleSide, depthWrite: n === 'body' }));
+      // always legs, bag, arms: an arm drawn before the bag left a light outline around itself
+      mesh.renderOrder = n === 'body' ? 1 : n[0] === 'a' ? 2 : 0;
       const [mx, my] = at(p.x + p.w / 2, p.y + p.h / 2);
       if (n === 'body') { mesh.position.set(mx, my, z); bag.add(mesh); return mesh; }
       const [px, py] = at(p.pivot[0], p.pivot[1]), g = new T.Group(); g.position.set(px, py, z);
@@ -417,7 +419,7 @@ async function buildPuppet() {
     };
     footL = piece('legL', -.02); footR = piece('legR', -.02); body = piece('body', 0); armL = piece('armL', .02); armR = piece('armR', .02);
     const fc = m.face, [fx, fy] = at(fc.x, fc.y);
-    addFace(bag, .03, fy, fc.w * k); face.position.x = fx;
+    addFace(bag, .03, fy, fc.w * k); face.renderOrder = 3; face.position.x = fx;
     shadowY = -.875 - .01; puppet = true;
     return bag;
   } catch (e) { console.warn('Tote: no photo puppet', e); return null; }

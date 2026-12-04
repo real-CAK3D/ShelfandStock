@@ -1,5 +1,6 @@
 // Home: the illustrated house, room by room. Tap a door to swing it open and look inside.
 
+import { foldOpen, wide } from '../ui/fold.js';
 import { state, petById, petAlerts, petFood, itemStatus, needsBuying, pullOf, groupOf, fmtDate, fmtQty, recipeById, recipeMatch, today, suggestions, sectionById, allRecipes, subscribe, tint } from '../store.js';
 import { FOOD_BY_ID } from '../data/foods.js';
 import { HOUSE_ROOMS } from '../data/layout.js';
@@ -168,9 +169,25 @@ function shedWalls() {
 }
 
 const PLACES = { kitchen: { walls: () => KITCHEN, home: 2 }, bathroom: { walls: () => BATHROOM, home: 0 }, basement: { walls: basementWalls, home: 0 }, garage: { walls: () => GARAGE, home: 0 }, shed: { walls: shedWalls, home: 0 } };
+// The opened Fold's kitchen, walked left to right: the closet pantry, the fridge and stove, the sink; then the corner, the laundry
+// and the garage fridges. One long wall, so the edge of the next cabinet that a wall shows on its own is left out.
+const OPEN_KITCHEN = [['pantry', .56], ['stove', 1], ['sink', 1], ['corner', 1], ['laundry', .82], ['g-fridges', .74]];
+const PANTRY_OPEN = { 'closet-frame': [4, 1.5, 92, 86.5], pantry: [9, 4, 82, 84] };
+function openRows(walls) {
+  if (walls !== KITCHEN) { const n = walls.length === 4 ? 2 : Math.min(3, walls.length), out = []; for (let i = 0; i < walls.length; i += n) out.push(walls.slice(i, i + n).map((r, k) => ({ r, i: i + k, w: 1 }))); return out; }
+  const all = OPEN_KITCHEN.map(([id, w]) => {
+    const i = walls.findIndex(r => r.id === id); let r = walls[i];
+    if (id === 'pantry') r = { ...r, parts: r.parts.filter(p => !['cab-edge', 'fridge-edge'].includes(p.deco)).map(p => ({ ...p, box: PANTRY_OPEN[p.zone || p.deco] || p.box })) };
+    if (id === 'sink') r = { ...r, parts: r.parts.filter(p => !(p.deco === 'dishwasher' && p.box[0] < 0)) };
+    return { r, i, w };
+  });
+  return [all.slice(0, 3), all.slice(3)];
+}
 let place = 'kitchen';
+let whole = true; // opened Fold: the whole room at once, until a wall is tapped
 let room = PLACES.kitchen.home; // the wall within the room; kept across re-renders
 const wallsHere = () => PLACES[place].walls();
+export const back = () => { if (!foldOpen() || whole) return false; whole = true; return true; };
 export const showRoom = (p, n) => { if (PLACES[p]) { place = p; room = n ?? PLACES[p].home; } };
 // where a place is drawn: the first room and wall that has it (the garage fridges count as the kitchen's)
 export function roomOfZone(zoneId) {
@@ -273,19 +290,20 @@ const here = HOUSE_ROOMS.find(h => h.id === place);
   const garage = true; // the room pager is always on
   const cookable = allRecipes().map(r => ({ r, m: recipeMatch(r) })).filter(x => x.m.pct >= .99).length;
 
+  const all = foldOpen() && whole && ROOMS.length > 1;
   root.innerHTML = `
-    <div class="hero-greet"><h2>${greeting()} 👋</h2><p>${items.length ? `${items.length} things in your house · ${cookable} recipes you can make right now` : 'Your kitchen is empty — tap ＋ to stock it.'}</p></div>
+    ${wide('<div class="fo-top">')}<div class="hero-greet"><h2>${greeting()} 👋</h2><p>${items.length ? `${items.length} things in your house · ${cookable} recipes you can make right now` : 'Your kitchen is empty — tap ＋ to stock it.'}</p></div>
 
-    <form class="quick-say" data-quick><input class="input" name="q" enterkeyhint="go" autocomplete="off" placeholder="Tell Tote: “ate 2 eggs, need bread”" aria-label="Tell Tote what happened"><button class="btn btn-brass btn-sm" aria-label="Go">${icon('next')}</button></form>
+    <form class="quick-say" data-quick><input class="input" name="q" enterkeyhint="go" autocomplete="off" placeholder="Tell Tote: “ate 2 eggs, need bread”" aria-label="Tell Tote what happened"><button class="btn btn-brass btn-sm" aria-label="Go">${icon('next')}</button></form>${wide('</div>')}
     ${tripBannerHTML()}
     ${(() => { const m = recallMatches(); return m.length ? `<button class="recall-banner" data-recalls>🛡️ <span><b>${m.length} possible recall${m.length > 1 ? 's' : ''}</b> for something in your house. Tap to check the label.</span></button>` : ''; })()}
     <div data-live>${liveStripHTML()}</div>
     ${(() => { const a = petAlerts(); return a.length ? `<button class="recall-banner ask-banner" data-pet>🐕 <span><b>${esc(petById().name)}:</b> ${a.map(x => esc(x.text)).join(' · ')}</span></button>` : ''; })()}
     ${(() => { const w = waitingForMe().length, a = myAnswers().length; return w || a ? `<button class="recall-banner ask-banner" data-asks>🙋 <span><b>${w ? `${w} request${w > 1 ? "s" : ""} waiting for your OK` : `${a} answer${a > 1 ? "s" : ""} to what you asked`}</b>${w ? " · tap to say yes or no" : ""}</span></button>` : ""; })()}
     <div class="house-tabs" data-tour="house">${HOUSE_ROOMS.map(h => `<button class="house-tab ${place === h.id ? 'on' : ''}" data-place="${h.id}"><span class="hi">${h.emoji}</span><b>${h.label}</b><span class="n">${placeCount(h.id)}</span></button>`).join('')}</div>
-    <div class="room-tabs">${ROOMS.map((r, i) => `<button class="room-tab ${room === i ? 'on' : ''}" data-room="${i}" ${r.id === 'g-fridges' ? 'data-tour="garage-tab"' : ''}>${r.label} <span class="n">${roomCount(r)}</span></button>`).join('')}</div>
-    <div class="rooms" data-rooms data-tour="scene">
-      ${ROOMS.map(r => `<div class="room"><div class="wall wall-${r.wall || 'paint'}">${r.parts.map(part).join('')}</div></div>`).join('')}
+    ${all ? '' : `<div class="room-tabs">${wide(ROOMS.length > 1 ? `<button class="room-tab ${all ? 'on' : ''}" data-whole>${here.emoji} Whole ${esc(here.label.toLowerCase())}</button>` : '')}${ROOMS.map((r, i) => `<button class="room-tab ${room === i && !all ? 'on' : ''}" data-room="${i}" ${r.id === 'g-fridges' ? 'data-tour="garage-tab"' : ''}>${r.label} <span class="n">${roomCount(r)}</span></button>`).join('')}</div>`}
+    <div class="rooms${all ? ` fo-all` : ''}" data-rooms data-tour="scene">
+      ${all ? openRows(ROOMS).map(rw => `<div class="fo-row${rw.length < 3 ? ' fo-big' : ''}">${rw.map(({ r, i, w }) => `<div class="room" style="flex:${w} 1 0"><div class="wall wall-${r.wall || 'paint'}">${r.parts.map(part).join('')}</div><button class="fo-cap" data-room="${i}" ${r.id === 'g-fridges' ? 'data-tour="garage-tab"' : ''}>${r.label} <span class="n">${roomCount(r)}</span></button></div>`).join('')}</div>`).join('') : ROOMS.map(r => `<div class="room"><div class="wall wall-${r.wall || 'paint'}">${r.parts.map(part).join('')}</div></div>`).join('')}
     </div>
     <div class="room-dots">${ROOMS.map((r, i) => `<i class="${room === i ? 'on' : ''}"></i>`).join('')}</div>
     <p class="small muted" style="text-align:center;margin:4px 0 0">Swipe to walk around the ${esc(here.label.toLowerCase())}</p>
@@ -305,10 +323,10 @@ const here = HOUSE_ROOMS.find(h => h.id === place);
     </div>
     <button class="btn btn-wood wood-mid btn-block" style="margin:12px 12px 0;width:calc(100% - 24px)" data-addreceipt>🧾 Add a receipt</button>
 
-    ${(() => { const r = restockNeeds().length; return r ? `<button class="where-banner" style="margin:12px 12px 0;width:calc(100% - 24px);text-align:left;background:var(--sage-2);color:var(--sage)" data-restockrun>📦 <span class="grow"><b>Restock run: ${r} thing${r > 1 ? 's' : ''} to bring up.</b> Out where you grab them, but there's more in stock.</span>${icon('next')}</button>` : ''; })()}
+    ${wide('<div class="fo-banners">')}${(() => { const r = restockNeeds().length; return r ? `<button class="where-banner" style="margin:12px 12px 0;width:calc(100% - 24px);text-align:left;background:var(--sage-2);color:var(--sage)" data-restockrun>📦 <span class="grow"><b>Restock run: ${r} thing${r > 1 ? 's' : ''} to bring up.</b> Out where you grab them, but there's more in stock.</span>${icon('next')}</button>` : ''; })()}
     ${(() => { const n = items.filter(i => itemStatus(i).key === 'expired' && Number(i.qty) > 0).length; return n ? `<button class="where-banner" style="margin:12px 12px 0;width:calc(100% - 24px);text-align:left" data-sweepdates>🗓️ <span class="grow"><b>${n} thing${n > 1 ? 's are' : ' is'} past the printed date.</b> Go through them: still good, used up, or toss.</span>${icon('next')}</button>` : ''; })()}
     ${(() => { const n = sweatCount(); return n ? `<button class="where-banner" style="margin:12px 12px 0;width:calc(100% - 24px);text-align:left" data-sweatshop>🧵 <span class="grow"><b>Sweat Shop: ${n} thing${n > 1 ? 's' : ''} to check.</b> Missing dates, pictures or labels, things past their date, and anything flagged. One at a time.</span>${icon('next')}</button>` : ''; })()}
-    ${undated.length ? `<button class="where-banner" style="margin:12px 12px 0;width:calc(100% - 24px);text-align:left" data-labelall>🏷️ <span class="grow"><b>${undated.length} items have estimated dates.</b> Walk through and read the real dates off the packages.</span>${icon('next')}</button>` : ''}
+    ${undated.length ? `<button class="where-banner" style="margin:12px 12px 0;width:calc(100% - 24px);text-align:left" data-labelall>🏷️ <span class="grow"><b>${undated.length} items have estimated dates.</b> Walk through and read the real dates off the packages.</span>${icon('next')}</button>` : ''}${wide('</div>')}
 
     ${expiring.length ? `<div class="section-title"><h2>Use it or lose it</h2><button class="link" data-filter="expiring">See all</button></div>
     <div class="shelf stagger">${expiring.slice(0, 10).map(i => { const st = itemStatus(i); return `<button class="tile" data-item="${i.id}" style="${tint(i.cat)}">${imgOrEmoji(i)}<div class="nm">${esc(i.name)}</div><span class="pill ${st.key}">${st.label}</span></button>`; }).join('')}</div>` : ''}
@@ -316,16 +334,16 @@ const here = HOUSE_ROOMS.find(h => h.id === place);
     ${todays.length || upcoming.length ? `<div class="section-title"><h2>On the menu</h2><button class="link" data-go="plan">Calendar</button></div>
     <div class="agenda stagger">${[...todays, ...upcoming].map(e => { const r = (e.recipeIds || []).map(recipeById).filter(Boolean); const miss = r.reduce((a, x) => a + recipeMatch(x).missing.length, 0); return `<button class="ev ${e.kind}" data-ev="${e.id}"><span class="em">${e.emoji || '🍽️'}</span><span class="grow"><span class="when">${e.date === today() ? 'Today' : fmtDate(e.date)}${e.slot ? ' · ' + esc(e.slot) : ''}</span><b>${esc(e.title)}</b><small class="muted">${r.length ? `${r.length} recipe${r.length > 1 ? 's' : ''} · ${miss ? `<span style="color:var(--tomato)">${miss} to buy</span>` : '<span style="color:var(--sage)">all set ✓</span>'}` : esc(e.notes || '')}${e.guests ? ` · 👥 ${e.guests}` : ''}</small></span>${icon('next')}</button>`; }).join('')}</div>` : ''}
 
-    ${(() => { const a = activityHTML(6); return a ? `<div class="section-title"><h2>Around the house</h2></div><div class="activity card pad">${a}</div>` : ''; })()}
+    ${wide('<div class="fo-house">')}${(() => { const a = activityHTML(6); return a ? `${wide('<div>')}<div class="section-title"><h2>Around the house</h2></div><div class="activity card pad">${a}</div>${wide('</div>')}` : ''; })()}
 
-    ${(() => { const s = suggestions().slice(0, 4); return s.length ? `<div class="section-title"><h2>You should get</h2><button class="link" data-go="list">Shopping list</button></div><div class="stagger">${s.map(x => `<div class="sugg" style="${tint(FOOD_BY_ID[x.foodId]?.cat)}"><span class="em" style="width:40px;height:40px;border-radius:11px;display:grid;place-items:center">${x.emoji}</span><span class="t"><b>${esc(x.name)}</b><small>${x.icon} ${esc(x.reason)}</small></span><button class="btn btn-ghost btn-sm" data-sugg="${attr(JSON.stringify(x))}">${icon('plus')}</button></div>`).join('')}</div>` : ''; })()}
+    ${(() => { const s = suggestions().slice(0, 4); return s.length ? `${wide('<div>')}<div class="section-title"><h2>You should get</h2><button class="link" data-go="list">Shopping list</button></div><div class="stagger">${s.map(x => `<div class="sugg" style="${tint(FOOD_BY_ID[x.foodId]?.cat)}"><span class="em" style="width:40px;height:40px;border-radius:11px;display:grid;place-items:center">${x.emoji}</span><span class="t"><b>${esc(x.name)}</b><small>${x.icon} ${esc(x.reason)}</small></span><button class="btn btn-ghost btn-sm" data-sugg="${attr(JSON.stringify(x))}">${icon('plus')}</button></div>`).join('')}</div>${wide('</div>')}` : ''; })()}${wide('</div>')}
   `;
 
   $$('[data-count]', root).forEach(el => countUp(el, Number(el.dataset.count)));
 
   // Kitchen ⇄ Garage: a horizontal swipe between rooms (scroll-snap), synced with the tabs/dots.
   const rooms = $('[data-rooms]', root);
-  if (rooms && garage) {
+  if (rooms && garage && !all) {
     rooms.scrollLeft = room * rooms.clientWidth;
     let t;
     rooms.addEventListener('scroll', () => {
@@ -333,7 +351,7 @@ const here = HOUSE_ROOMS.find(h => h.id === place);
       t = setTimeout(() => {
         const r = Math.round(rooms.scrollLeft / rooms.clientWidth);
         if (r !== room) { room = r; haptic(8); }
-        $$('.room-tab', root).forEach((b, i) => { b.classList.toggle('on', i === room); if (i === room) b.parentElement.scrollTo({ left: b.offsetLeft - (b.parentElement.clientWidth - b.offsetWidth) / 2, behavior: 'smooth' }); }); // sideways only
+        $$('.room-tab[data-room]', root).forEach((b, i) => { b.classList.toggle('on', i === room); if (i === room) b.parentElement.scrollTo({ left: b.offsetLeft - (b.parentElement.clientWidth - b.offsetWidth) / 2, behavior: 'smooth' }); }); // sideways only
         $$('.room-dots i', root).forEach((d, i) => d.classList.toggle('on', i === room));
       }, 60);
     }, { passive: true });
@@ -348,6 +366,8 @@ const here = HOUSE_ROOMS.find(h => h.id === place);
     if (pl) { if (pl.dataset.place !== place) { place = pl.dataset.place; room = PLACES[place].home; haptic(); render(root); } return; }
     const bx = e.target.closest('[data-box]'); if (bx) { haptic(); return boxSheet(bx.dataset.box); }
     const rt = e.target.closest('[data-room]');
+    if (e.target.closest('[data-whole]')) { whole = true; haptic(); return render(root); }
+    if (rt && all) { whole = false; room = Number(rt.dataset.room); haptic(); return render(root); }
     if (rt) { room = Number(rt.dataset.room); haptic(); return rooms.scrollTo({ left: room * rooms.clientWidth, behavior: 'smooth' }); }
     const z = e.target.closest('[data-zone]');
     if (z) { haptic(); return openZoneAnimated(z.dataset.zone, z); }
@@ -428,7 +448,7 @@ export function openZone(zoneId, { origin, highlight, section } = {}) {
             </div>`;
   };
   // put the fridge back on the page you were looking at (needs the overlay on screen to know its width)
-  const syncPager = () => { const pg = ov.querySelector('[data-frpager]'); if (pg && pg.clientWidth) pg.scrollLeft = frPage * pg.clientWidth; };
+  const syncPager = () => { if (foldOpen()) return; const pg = ov.querySelector('[data-frpager]'); if (pg && pg.clientWidth) pg.scrollLeft = frPage * pg.clientWidth; };
   const draw = () => {
     const secs = z.sections.filter(s => filter === 'all' || s.id === filter);
     const all = itemsIn(zoneId);
@@ -456,7 +476,7 @@ export function openZone(zoneId, { origin, highlight, section } = {}) {
     if (pager) {
       syncPager();
       let t;
-      pager.addEventListener('scroll', () => { clearTimeout(t); t = setTimeout(() => {
+      pager.addEventListener('scroll', () => { if (foldOpen()) return; clearTimeout(t); t = setTimeout(() => {
         const n = Math.round(pager.scrollLeft / pager.clientWidth);
         if (n !== frPage) { frPage = n; haptic(8); }
         ov.querySelectorAll('[data-frgo]').forEach(b => b.classList.toggle('on', Number(b.dataset.frgo) === frPage));

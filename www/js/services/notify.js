@@ -37,7 +37,7 @@ export function configureNative() {
 
 export function askNotificationPermission() { try { window.LarderNative?.requestNotifications?.(); } catch { } }
 
-// Home-screen widget: the shopping list and what's about to go bad.
+// Home-screen widget: the shopping list.
 let wt;
 function updateWidget() {
   const N = window.LarderNative;
@@ -45,9 +45,8 @@ function updateWidget() {
   clearTimeout(wt);
   wt = setTimeout(() => {
     const low = state.items.filter(i => needsBuying(i) && Number(i.qty) >= 0 && !state.shopping.some(x => (x.foodId && x.foodId === i.foodId) || x.name === i.name)).slice(0, 8).map(i => i.name);
-    const bad = state.items.filter(i => Number(i.qty) > 0 && i.expires && ['today', 'soon'].includes(itemStatus(i).key) && itemStatus(i).days <= 2).slice(0, 6).map(i => i.name);
     // the same shape the phone fetches for itself when the app is closed
-    try { N.updateWidget(JSON.stringify({ list: state.shopping.slice(0, 150).map(x => ({ id: x.id, n: x.name, q: x.qty, u: x.unit, done: !!x.done, by: x.by || '', st: x.store || '', a: x.aisle || '' })), members: (state.members || []).map(m => ({ id: m.id, n: m.name, c: m.color })), trips: activeTrips().map(t => ({ by: t.by, store: t.store, date: t.date, cutoff: t.cutoff })), low, bad })); } catch { }
+    try { N.updateWidget(JSON.stringify({ list: state.shopping.slice(0, 150).map(x => ({ id: x.id, n: x.name, q: x.qty, u: x.unit, done: !!x.done, by: x.by || '', st: x.store || '', a: x.aisle || '' })), members: (state.members || []).map(m => ({ id: m.id, n: m.name, c: m.color })), trips: activeTrips().map(t => ({ by: t.by, store: t.store, date: t.date, cutoff: t.cutoff })), low })); } catch { }
   }, 800);
 }
 
@@ -61,7 +60,7 @@ export function startNotify() {
 
 // ---------- the widget's light ----------
 // each reason: what it means, its color, and whether it flashes. Kept per phone.
-export const LIGHTS = [['note', 'A message: go to the store', '#e5352b'], ['new', 'New things on the list', '#2f7df6'], ['trip', 'Someone is going to the store', '#f2c200'], ['atstore', 'Someone is at the store now', '#22b455'], ['low', 'Low stock', '#ff8a1f'], ['bad', 'Going bad soon', '#a24be0']];
+export const LIGHTS = [['note', 'A message: go to the store', '#e5352b'], ['new', 'New things on the list', '#2f7df6'], ['trip', 'Someone is going to the store', '#f2c200'], ['atstore', 'Someone is at the store now', '#22b455'], ['low', 'Low stock', '#ff8a1f']];
 export function lightPrefs() { try { return JSON.parse(localStorage.getItem('widget.lights') || '{}'); } catch { return {}; } }
 export function setLight(kind, p) { const all = lightPrefs(); all[kind] = { ...all[kind], ...p }; try { localStorage.setItem('widget.lights', JSON.stringify(all)); } catch { } pushLights(); }
 export function pushLights() { const all = lightPrefs(); try { window.LarderNative?.widgetLights?.(JSON.stringify(Object.fromEntries(LIGHTS.map(([k, , c]) => [k, { on: all[k]?.on !== false, c: all[k]?.c || c }])))); } catch { } }

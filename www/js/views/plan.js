@@ -1,5 +1,6 @@
 // Calendar: meals, gatherings, holidays — and what each one needs from the store and from storage.
 
+import { wide } from '../ui/fold.js';
 import { state, subscribe, recipeById, recipeMatch, allRecipes, saveEvent, removeEvent, uid, today, addDays, fmtDate, addToList, scaleQty, itemStatus, fmtQty } from '../store.js';
 import { holidayMap, holidaysFor, iso } from '../data/holidays.js';
 import { esc, attr, icon, $, $$, openSheet, toast, haptic, confirmBox, segmented, confetti } from '../ui/dom.js';
@@ -22,7 +23,7 @@ export function render(root, params = {}) {
   const title = first.toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
 
   root.innerHTML = `
-    <div class="cal-head">
+    ${wide('<div class="fo-two fo-plan"><div>')}<div class="cal-head">
       <h2>${title}</h2>
       <button class="cal-nav" data-m="-1" aria-label="Previous month">${icon('back')}</button>
       <button class="cal-nav" data-today aria-label="Today" style="width:auto;padding:0 12px;font-weight:700;font-size:13px">Today</button>
@@ -42,10 +43,10 @@ export function render(root, params = {}) {
       <button class="btn btn-brass grow" data-add>${icon('plus')} Add to ${esc(fmtDate(ui.sel, { month: 'short', day: 'numeric' }))}</button>
       <button class="btn btn-wood wood-mid" data-two>📋 2-week planner</button>
     </div>
-    <div class="section-title"><h2>${ui.sel === today() ? 'Today' : esc(fmtDate(ui.sel, { weekday: 'long', month: 'long', day: 'numeric' }))}</h2></div>
+    ${wide('</div><div>')}<div class="section-title"><h2>${ui.sel === today() ? 'Today' : esc(fmtDate(ui.sel, { weekday: 'long', month: 'long', day: 'numeric' }))}</h2></div>
     <div class="agenda stagger" data-day></div>
     <div class="section-title"><h2>Coming up</h2><button class="link" data-shopall>Shop for 2 weeks</button></div>
-    <div class="agenda stagger" data-upcoming></div>`;
+    <div class="agenda stagger" data-upcoming></div>${wide('</div></div>')}`;
 
   const dayEl = $('[data-day]', root);
   const dayHols = hols[ui.sel] || [], dayEvs = (byDate[ui.sel] || []).sort((a, b) => slotOrder(a.slot) - slotOrder(b.slot));
