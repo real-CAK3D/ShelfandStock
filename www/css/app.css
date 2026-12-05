@@ -1268,7 +1268,10 @@ html.fold-open .fo-recipe h3 { margin: 14px 0 8px !important; }
 .mag-page * { animation-duration: 0s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition: none !important; }
 .mag-glare { position: absolute; inset: 5px; border-radius: inherit; pointer-events: none; background: linear-gradient(140deg, rgba(255,255,255,.32), rgba(255,255,255,0) 32%, rgba(255,255,255,0) 75%, rgba(255,255,255,.12)); }
 .mag-handle { position: absolute; pointer-events: auto; background: linear-gradient(90deg, var(--wood-mid-2), var(--wood-mid) 40%, var(--wood-mid-2)); border: 2px solid var(--brass-dark); }
-.mag-round .mag-handle, .mag-oval .mag-handle { width: 22px; height: 70px; border-radius: 11px; right: 2%; bottom: 2%; transform-origin: 50% 0; transform: translate(50%, 85%) rotate(-45deg) translateY(10px); }
+.mag-view { z-index: 1; } .mag-glare { z-index: 2; }
+/* the handle starts under the rim at its bottom-right point and runs out at 45° */
+.mag-round .mag-handle, .mag-oval .mag-handle { z-index: 0; width: 24px; height: 78px; border-radius: 6px 6px 12px 12px; left: 85.36%; top: 85.36%; transform-origin: 50% 0; transform: translate(-50%, -10px) rotate(-45deg); box-shadow: 0 6px 12px rgba(20,10,4,.35); }
+.mag-round .mag-handle::before, .mag-oval .mag-handle::before { content: ''; position: absolute; left: -4px; right: -4px; top: 6px; height: 14px; border-radius: 4px; background: linear-gradient(90deg, var(--brass-dark), var(--brass-2) 45%, var(--brass-dark)); }
 .mag-square .mag-handle, .mag-rect .mag-handle, .mag-strip .mag-handle { width: 60px; height: 18px; border-radius: 0 0 10px 10px; left: 50%; bottom: -16px; transform: translateX(-50%); border-top: 0; }
 .mag-lens.dragging .mag-view { box-shadow: 0 0 0 2px var(--brass-dark), 0 16px 40px rgba(20,10,4,.55); }
 .see-sample { margin: 6px 0 4px; padding: 10px 12px; border-radius: 12px; background: var(--paper-2); border: 1px solid var(--paper-3); line-height: 1.35; }

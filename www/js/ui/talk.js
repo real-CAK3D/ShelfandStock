@@ -1,7 +1,7 @@
 // Talking to Tote: you say what happened (or ask), and it's done in the app. He does the clear ones right away, with
 // Undo on each; anything he isn't sure of he asks about first. Nothing leaves the phone to work out what you meant.
 
-import { state, update, undoLast, undoList, recipeById, removeEvent, saveEvent, who, adjustQty, restockItem, addItem, addToList, groupOf, groupQty, transact, usageInfo, isPaused, addPause, endPause, setPace, stillGood, suggestions, recipeMatch, itemStatus, shelfLifeDays, storageKind, fmtQty, fmtDate, parseQty, today, addDays, paceKey, isLead } from '../store.js';
+import { putAwayTarget, state, update, undoLast, undoList, recipeById, removeEvent, saveEvent, who, adjustQty, restockItem, addItem, addToList, groupOf, groupQty, transact, usageInfo, isPaused, addPause, endPause, setPace, stillGood, suggestions, recipeMatch, itemStatus, shelfLifeDays, storageKind, fmtQty, fmtDate, parseQty, today, addDays, paceKey, isLead } from '../store.js';
 import { FOOD_BY_ID, matchFood } from '../data/foods.js';
 import { openSheet, esc, attr, toast, haptic, $ } from './dom.js';
 import { actions } from '../router.js';
@@ -33,11 +33,11 @@ function doStock(r) {
       update(s => { const x = s.shopping.filter(e => !(f ? e.foodId === f.id : e.name.toLowerCase() === r.name.toLowerCase())); if (x.length !== s.shopping.length) s.shopping = x; }, 'list-stock');
       return `Added ${amt(r.qty, it.unit)} ${label(it)} to ${crumb(it)}.`;
     }
-    const it = item(r.pick), food = FOOD_BY_ID[it.foodId], life = shelfLifeDays(food, storageKind(it));
+    const it = putAwayTarget(item(r.pick)), food = FOOD_BY_ID[it.foodId], life = shelfLifeDays(food, storageKind(it));
     restockItem(it.id, { qty: r.qty, expires: life ? addDays(today(), life) : null, dateType: 'Estimated' });
     const off = state.shopping.filter(e => !e.done && (it.foodId ? e.foodId === it.foodId : e.name.toLowerCase() === it.name.toLowerCase()));
     if (off.length) update(s => { s.shopping = s.shopping.filter(e => !off.some(o => o.id === e.id)); }, 'list-stock');
-    return `Added ${amt(r.qty, it.unit)} ${label(it)}. That’s ${amt(groupQty(it), it.unit)} now${off.length ? ', and it’s off the list' : ''}.`;
+    return `Added ${amt(r.qty, it.unit)} ${label(it)} to ${crumb(it)}. That’s ${amt(groupQty(it), it.unit)} in all now${off.length ? ', and it’s off the list' : ''}.`;
   }
   const it = item(r.pick), have = Number(it.qty) || 0;
   if (r.act === 'open') { update(s => { const x = s.items.find(y => y.id === it.id); x.opened = true; x.openedOn = today(); }, 'item-save'); return `Marked ${label(it)} as opened today.`; }

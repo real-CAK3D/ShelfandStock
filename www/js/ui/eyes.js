@@ -5,7 +5,7 @@ import { update, subscribe } from '../store.js';
 import { me } from '../services/people.js';
 import { haptic } from './dom.js';
 
-export const SIZES = [[1.15, 'A bit bigger'], [1.3, 'Bigger'], [1.5, 'Big'], [1.75, 'Biggest']];
+export const SIZES = [[1.15, 'A bit bigger'], [1.3, 'Bigger'], [1.5, 'Big'], [1.75, 'Huge'], [2, 'Biggest']];
 export const SHAPES = [['round', 'Round', '⚪'], ['square', 'Square', '⬜'], ['rect', 'Rectangle', '▭'], ['oval', 'Oval', '⬭'], ['strip', 'Reading strip', '📏']];
 export const ZOOMS = [1.5, 2, 2.5, 3];
 export const LENSES = [['s', 'Small'], ['m', 'Medium'], ['l', 'Large']];

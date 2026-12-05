@@ -20,7 +20,9 @@ export const FILLER = new Set(['the', 'of', 'a', 'an', 'some', 'my', 'our', 'we'
   'sleeve', 'box', 'bag', 'can', 'jar', 'bottle', 'pack', 'package', 'packet', 'carton', 'loaf', 'loave', 'piece', 'cup', 'gallon', 'half', 'couple', 'dozen', 'bit', 'rest', 'whole', 'container', 'tub', 'tin', 'pound', 'lb', 'canister', 'jug', 'roll', 'pouch', 'case', 'quarter', 'third', 'slice', 'handful', 'scoop', 'glass', 'glasse', 'bowl', 'serving', 'tablespoon', 'teaspoon', 'tbsp', 'tsp', 'ounce', 'oz', 'little', 'few', 'splash', 'pinch', 'mug', 'gram', 'bite', 'spoonful']);
 const stem = w => w.length > 4 && w.endsWith('ies') ? w.slice(0, -3) + 'y' : w.length > 3 && /(ch|sh|x|s|o)es$/.test(w) ? w.slice(0, -2) : w.length > 3 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w;
 const toks = s => String(s || '').toLowerCase().replace(/['’]s\b/g, '').replace(/[^a-z0-9 ]+/g, ' ').split(/\s+/).filter(Boolean).map(stem);
-export const wordsOf = s => toks(s).filter(w => !FILLER.has(w) && !/^\d/.test(w) && !(w in NUM));
+// "need rolls": a package word is the thing itself when nothing else was said
+const PACKAGE = new Set(CONTAINERS.split('|').map(stem));
+export const wordsOf = s => { const t = toks(s), w = t.filter(w => !FILLER.has(w) && !/^\d/.test(w) && !(w in NUM)); return w.length ? w : t.filter(w => PACKAGE.has(w)).slice(-1); };
 export const spotFor = it => { const g = groupOf(it).filter(x => Number(x.qty) > 0); return g.find(x => pullOf(x) === 'now') || g[0] || it; };
 
 // the things in the house those words could mean, best first. all = every word said fits it
@@ -130,6 +132,31 @@ function cookTalk(s) {
 
 // ---------- sentences ----------
 const lead = /^(?:(?:hey|hi|ok|okay|yo|um|so|well|and|oh)\b[ ,]*)*(?:tote\b[ ,!]*)?(?:(?:please|can you|could you|would you|will you|tell me|i want to|i'd like to|let'?s)\b\s*)*/;
+// ---------- taking it back ----------
+// People fix themselves mid-sentence: "8, no sorry, 9 eggs", "two milks no wait three", "bread, I mean rolls",
+// "add chips, scratch that". The last thing said wins; whatever it replaced goes.
+const NW = '(?:\\d+(?:\\.\\d+)?|a|an|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|dozen|half)';
+const CUE = "(?:no+|nope|nah|sorry|oops|wait|hold on|i mean|i meant|actually|make (?:it|that)|rather|correction|let me rephrase|or rather|er+|uh+|um+)";
+const CUES = `(?:${CUE}(?:[\\s,.;:!-]+${CUE})*)`, SEP = '[\\s,.;:!-]+', NOTCUE = "(?!(?:no+|nope|nah|sorry|oops|wait|hold|i|actually|make|rather|correction|er+|uh+|um+)\\b)";
+const STRONG = "(?:i mean|i meant|no sorry|sorry no|no wait|wait no|sorry|oops|actually|or rather|make (?:it|that)|correction|let me rephrase)";
+export function selfFix(text) {
+  let t = String(text || '').replace(/[’]/g, "'").replace(/\s+/g, ' ').trim(), was;
+  let n = 0;
+  do {
+    was = t;
+    // "8, no sorry, 9" → "9"
+    t = t.replace(new RegExp(`\\b${NW}${SEP}${CUES}${SEP}(${NW})\\b`, 'i'), '$1');
+    // "2 milks, no wait, 3" → "3 milks"
+    t = t.replace(new RegExp(`\\b${NW}\\s+((?:${NOTCUE}[a-z'-]+\\s?){1,3}?)${SEP}${CUES}${SEP}(${NW})(?=\\s*(?:$|[,.;!?]|\\band\\b|\\bplease\\b))`, 'i'), '$2 $1');
+    // "scratch that" / "never mind that": drop the bit before it
+    t = t.replace(/(?:^|[,.;]\s*|\band\s+)[^,.;]*?[\s,]+(?:scratch that|never ?mind(?: that)?|forget that|cancel that)\b[\s,.;]*/i, m => /^[,.;]/.test(m) ? ', ' : ' ');
+    // "bread, I mean rolls" → "rolls"; the thing replaced runs back to the last comma, "and", amount or verb
+    t = t.replace(new RegExp(`((?:^|[,;]|\\band\\b|\\bthe\\b|\\bsome\\b|\\bneed\\b|\\bbought\\b|\\bused\\b|\\bgot\\b|\\badd\\b|\\bbuy\\b|\\bate\\b|\\bopened\\b|\\btossed\\b|${NW})\\s+)(?:(?!\\band\\b)${NOTCUE}[a-z'-]+\\s?){1,4}?${SEP}${STRONG}(?:${SEP}${STRONG})*${SEP}(?!(?:that|it|the|we|i|you)\\b)`, 'i'), '$1');
+    t = t.replace(/\s+([,.;])/g, '$1').replace(/([,;])\s*([,;])/g, '$1').replace(/^[\s,;]+|[\s,;]+$/g, '').replace(/\s+/g, ' ');
+  } while (t !== was && ++n < 6);
+  return t;
+}
+
 const tidy = s => String(s).toLowerCase().replace(/[’]/g, "'").replace(/\s+/g, ' ').trim().replace(lead, '').replace(/[.!]+$/, '').replace(/\bplease\b/g, '').trim();
 const QSTART = /^(what|which|how|when|where|why|who|is there|are there|do we|do i|does|did we|have we|can (?:i|we)|could (?:i|we)|should (?:i|we)|any\b|anything|give me|show me|got any|suggest|recommend|find)/;
 
@@ -250,7 +277,7 @@ export function recipeNamed(text) {
 const VERB = "plan|move|cancel|cook|used|use|ate|had|bought|got|finished|ran|threw|tossed|are out|took|opened|out of|drank|need|made|cooked|picked up|have plenty|have enough|still have|add|remove|running low|we're|we are|we|i|i'm|skip|pause|put|get|buy";
 // Everything that was said, as steps to do or questions to answer
 export function understand(text) {
-  const t = tidy(text), bare = t.replace(/\?+$/, '');
+  const t = tidy(selfFix(text)), bare = t.replace(/\?+$/, '');
   if (/^(?:tell|message|text|ask|remind|let) (?!me\b|us\b)/.test(bare)) { const n = statement(bare); if (n?.kind === 'note') return [n]; }
   const pl = planTalk(bare) || cookTalk(bare); if (pl) return [pl];
   const q = question(t);

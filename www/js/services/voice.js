@@ -47,7 +47,7 @@ export function speak(text, opts = {}) {
 
 // ---------- listening ----------
 const SR = () => window.SpeechRecognition || window.webkitSpeechRecognition;
-const useNukebox = () => voicePrefs().ears === 'nukebox' && brainOn() && canRecord();
+const useNukebox = () => (voicePrefs().ears || 'auto') !== 'phone' && brainOn() && canRecord(); // auto: nukebox's Whisper whenever it's on
 export const canListen = () => !!(N()?.hear || N()?.listen || SR() || useNukebox());
 let rec = null;
 export function stopListening() { stopRecording(); try { N()?.hearStop ? N().hearStop() : rec?.abort(); } catch { } }

@@ -5,7 +5,7 @@ import { state } from '../store.js';
 import { post } from './brain.js';
 
 export const canRecord = () => !!(navigator.mediaDevices?.getUserMedia && (window.AudioContext || window.webkitAudioContext));
-const RATE = 16000, MAX_S = 15, QUIET_S = 1.1, WAIT_S = 6, PROMPT_CHARS = 550; // what Whisper's prompt window is worth
+const RATE = 16000, MAX_S = 15, QUIET_S = 1.8, WAIT_S = 6, PROMPT_CHARS = 550; // what Whisper's prompt window is worth
 let stop = null;
 export function stopRecording() { stop?.(); stop = null; }
 

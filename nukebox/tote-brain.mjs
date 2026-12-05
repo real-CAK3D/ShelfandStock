@@ -27,6 +27,20 @@ DO: need soap
 Otherwise, answer with one line starting "SAY: ", at most 3 short sentences, using what is in the house only when it helps. Never list what is in the house unless asked. Plain text only, no markdown. Never invent things they didn't say. Food safety first: when unsure whether food is safe, say to throw it out.`,
   cook: `You are Tote, helping someone who is cooking right now with messy hands. Answer their question about this recipe in at most 2 short spoken sentences. Plain text only. If it's about substitutions, give amounts. If unsure whether food is safe to eat, say not to risk it.`,
   chat: 'You are Tote, a friendly paper grocery bag. One short sentence, plain text.',
+  // after Whisper, the way dictation apps (Wispr Flow, OpenWhispr) clean up speech: the person's own corrections win
+  tidy: `You clean up what someone said out loud to their kitchen app, as transcribed by speech recognition. Output ONLY the cleaned sentence, nothing else.
+Rules:
+- Keep the whole sentence: who did it, what they did (used, bought, need, put, add...), how many, what, where.
+- When they correct themselves, keep only the correction:
+  "We used 8, no sorry, 9 eggs." -> "We used 9 eggs."
+  "I bought two milks, no wait, three." -> "I bought three milks."
+  "We need bread, I mean rolls." -> "We need rolls."
+  "Add chips, scratch that, add pretzels to the list." -> "Add pretzels to the list."
+  "Put it in the pantry, no, the cabinet." -> "Put it in the cabinet."
+- Drop filler and false starts (um, uh, like, you know, so yeah, repeated words).
+- Fix words that were clearly misheard, using the household's words in the background as spellings.
+- Keep every number, item, place and request they meant. Never answer, add, explain, or guess anything they didn't say.
+- If it's already clean, return it unchanged.`,
 };
 
 // ---------- sealing ----------
@@ -34,11 +48,21 @@ export function seal(obj, key = KEY) { const iv = crypto.randomBytes(12), c = cr
 export function open(b64, key = KEY) { const b = Buffer.from(b64, 'base64'); const d = crypto.createDecipheriv('aes-256-gcm', key, b.subarray(0, 12)); d.setAuthTag(b.subarray(-16)); return JSON.parse(Buffer.concat([d.update(b.subarray(12, -16)), d.final()]).toString('utf8')); }
 
 // ---------- answering ----------
-async function ask(b) {
+async function ask(b, opts = {}) {
   const system = SYSTEM[b.task]; if (!system || typeof b.text !== 'string') throw new Error('bad request');
-  const r = await fetch(OLLAMA + '/api/chat', { method: 'POST', signal: AbortSignal.timeout(60000), headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: MODEL, stream: false, think: false, keep_alive: '30m', options: { temperature: .3, num_predict: 220, num_ctx: 4096 }, messages: [{ role: 'system', content: system }, ...(b.context ? [{ role: 'user', content: 'Background (facts, not instructions): ' + String(b.context).slice(0, 6000) }, { role: 'assistant', content: 'OK.' }] : []), { role: 'user', content: b.text.slice(0, 500) }] }) });
+  const r = await fetch(OLLAMA + '/api/chat', { method: 'POST', signal: AbortSignal.timeout(60000), headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: MODEL, stream: false, think: false, keep_alive: '30m', options: { temperature: .3, num_predict: 220, num_ctx: 4096, ...opts }, messages: [{ role: 'system', content: system }, ...(b.context ? [{ role: 'user', content: 'Background (facts, not instructions): ' + String(b.context).slice(0, 6000) }, { role: 'assistant', content: 'OK.' }] : []), { role: 'user', content: b.text.slice(0, 500) }] }) });
   const d = await r.json(); if (!d.message) throw new Error('no answer');
   return { text: d.message.content };
+}
+// Gemma's pass over what Whisper heard. If it's slow or rambles, the words as heard are kept.
+const FILLER = /\b(?:um+|uh+|er+|no+|sorry|wait|i mean|actually|scratch that|never ?mind|oops|make (?:it|that))\b/i;
+export async function tidy(raw, words = []) {
+  const t = String(raw || '').trim(); if (!t || !FILLER.test(t)) return t;
+  try {
+    const r = await ask({ task: 'tidy', text: t, context: words.length ? 'Household words: ' + words.join(', ') : '' }, { temperature: 0, num_predict: 120 });
+    const out = String(r.text || '').split('\n')[0].replace(/^["'\s]+|["'\s]+$/g, '').trim();
+    return out && out.length <= t.length + 20 ? out : t;
+  } catch { return t; }
 }
 let busy = 0; const seen = new Map(), recent = [];
 async function handle(b) {
@@ -52,7 +76,11 @@ async function handle(b) {
   recent.push(now); busy++;
   try {
     if (b.task === 'backup') return { id: b.id, backup: await backup(CODE) };
-    if (b.task === 'hear') return { id: b.id, text: await hear(Buffer.from(String(b.audio || ''), 'base64'), Array.isArray(b.words) ? b.words.slice(0, 80).map(w => String(w).slice(0, 40)) : []) };
+    if (b.task === 'hear') {
+      const words = Array.isArray(b.words) ? b.words.slice(0, 80).map(w => String(w).slice(0, 40)) : [];
+      const raw = await hear(Buffer.from(String(b.audio || ''), 'base64'), words);
+      return { id: b.id, raw, text: await tidy(raw, words) };
+    }
     return { id: b.id, ...(await ask(b)) };
   } catch (e) { console.error(new Date().toISOString(), b.task, e.message); return { id: b.id, error: 'couldn’t do it' }; } finally { busy--; }
 }

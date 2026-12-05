@@ -9,7 +9,7 @@ import { iso } from './data/holidays.js';
 const KEY = 'shelfstock.state';
 const OLD_KEY = 'larder.state'; // before the rename to Shelf & Stock
 const VERSION = 19;
-export const APP_VERSION = '1.27.0'; // shown in Settings; android/app/build.gradle's versionName matches it
+export const APP_VERSION = '1.28.0'; // shown in Settings; android/app/build.gradle's versionName matches it
 
 // Who is signed in on this phone (see services/people.js); read directly to avoid an import cycle.
 export const who = () => { try { return localStorage.getItem('shelfstock.session'); } catch { return null; } };
@@ -708,6 +708,20 @@ export function groupOf(it) {
   if (!all.some(x => x.id === it.id)) all.push(it);
   return all.sort((a, b) => PULL_ORDER[pullOf(a)] - PULL_ORDER[pullOf(b)] || (a.expires || '9999').localeCompare(b.expires || '9999'));
 }
+// Where a new one of something goes, learned from where the house already keeps it: with the backups when there
+// are any (the open one stays where it's being used), otherwise next to the one we have. Copies that were never
+// linked count too: mac & cheese open in the cabinet and more in the pantry means the new box goes to the pantry.
+const low = s => String(s || '').toLowerCase().trim();
+const sameThing = (a, b) => a.id === b.id || (!!a.group && a.group === b.group) || (!!a.foodId && a.foodId === b.foodId && low(a.brand) === low(b.brand) && low(a.kind) === low(b.kind) && (a.unit || '') === (b.unit || ''));
+export function putAwayTarget(it) {
+  if (!it) return it;
+  const same = state.items.filter(x => sameThing(x, it) && !x.boxId), most = l => [...l].sort((a, b) => (Number(b.qty) || 0) - (Number(a.qty) || 0))[0];
+  if (new Set(same.map(x => x.sectionId)).size < 2) return it;
+  const backups = same.filter(x => pullOf(x) === 'stock');
+  if (backups.length) return most(backups);
+  const inUse = same.filter(x => x.opened || pullOf(x) === 'now'), rest = same.filter(x => !inUse.includes(x));
+  return inUse.length && rest.length ? most(rest) : it;
+}
 export const groupQty = it => r2(groupOf(it).reduce((a, x) => a + (Number(x.qty) || 0), 0));
 export const isLead = it => groupOf(it)[0].id === it.id;
 
@@ -925,11 +939,11 @@ export function checkOffToStock(id, { store = '' } = {}) {
   let it;
   if (existing) {
     // A new purchase is a new batch with its own (estimated until labeled) date.
-    const food = FOOD_BY_ID[existing.foodId];
-    const life = shelfLifeDays(food, storageKind(existing));
-    const batchId = restockItem(existing.id, { qty: e.qty, expires: life ? addDays(today(), life) : null, dateType: 'Estimated', store: where, price: paid, size: e.size || '' });
+    const food = FOOD_BY_ID[existing.foodId], to = putAwayTarget(existing);
+    const life = shelfLifeDays(food, storageKind(to));
+    const batchId = restockItem(to.id, { qty: e.qty, expires: life ? addDays(today(), life) : null, dateType: 'Estimated', store: where, price: paid, size: e.size || '' });
     update(s => { s.shopping = s.shopping.filter(y => y.id !== id); }, 'list-stock');
-    return { item: state.items.find(i => i.id === existing.id), batchId };
+    return { item: state.items.find(i => i.id === to.id), batchId };
   } else {
     it = makeItem({ name: e.name, foodId: e.foodId, qty: e.qty, unit: e.unit, cat: e.cat, emoji: e.emoji, brand: e.brand || '', kind: e.kind || '', size: e.size || '', store: where, price: paid });
     update(s => {
@@ -1011,7 +1025,7 @@ export function stockFromReceipt(lines) {
     const lb = l.unit === 'lb' ? l.qty : l.unit === 'kg' ? l.qty * 2.2046 : null;
     if (food && lb && EACH_LB[food.id] && !matchingItem(food.id, l.unit, l.brand, l.kind) && matchingItem(food.id, 'ea', l.brand, l.kind))
       l = { ...l, qty: Math.max(1, Math.round(lb / EACH_LB[food.id])), unit: 'ea' };
-    const existing = matchingItem(food?.id, l.unit, l.brand, l.kind, l.name);
+    const existing = putAwayTarget(matchingItem(food?.id, l.unit, l.brand, l.kind, l.name));
     if (existing) {
       const life = food ? shelfLifeDays(food, storageKind(existing)) : 0;
       const batchId = restockItem(existing.id, { qty: l.qty, expires: life ? addDays(today(), life) : null, dateType: 'Estimated', store: l.store || '', price: l.price ?? null, size: l.size || '' });
