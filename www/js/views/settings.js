@@ -14,6 +14,7 @@ import { roomList, showRoom } from './kitchen.js';
 import { getPosition, findNearby, saveStore, removeStore, storeEmoji, miles, sharing, setSharing } from '../services/stores.js';
 import { loader } from '../ui/loader.js';
 import { reportSheet } from '../ui/report.js';
+import { see, setSee, SIZES, SHAPES, ZOOMS, LENSES } from '../ui/eyes.js';
 import { KINDS as NOTIFY_KINDS, notifyPrefs, setNotifyPref, askNotificationPermission } from '../services/notify.js';
 
 const WOODS = [['walnut', '#3b2416', '#8a5a35'], ['oak', '#6b4a2b', '#b7884f'], ['cherry', '#5a2318', '#a4553a'], ['ash', '#4a4640', '#a89f90'], ['ebony', '#1d1612', '#4a3a2e']];
@@ -22,7 +23,7 @@ const cap = w => w[0].toUpperCase() + w.slice(1);
 // Settings is a menu of pages; Your storage drills down room › place. Kept across re-renders.
 let page = '', room = null, zone = null, host = null;
 const PAGES = {
-  look: '🎨 Look & feel', cooking: '🍽️ Cooking & staples', storage: '🗄️ Your storage', people: '👥 People',
+  look: '🎨 Look & feel', see: '👓 Easier to see', cooking: '🍽️ Cooking & staples', storage: '🗄️ Your storage', people: '👥 People',
   stores: '🛒 Our stores', notify: '🔔 Notifications', sync: '☁️ Household sync', report: '📊 Kitchen report', data: '💾 Backup & start over',
 };
 
@@ -47,6 +48,7 @@ function home(s) {
   const si = syncInfo(), people = (state.members || []).map(m => m.name);
   const sum = {
     look: `${cap(s.wood)} wood · ${s.cabinets === 'wood' ? 'wood' : 'painted'} doors · ${s.season === 'off' ? 'no theme' : s.season && s.season !== 'auto' ? SEASONS[s.season]?.name || 'theme' : 'auto theme'}`,
+    see: (() => { const v = see(); return [v.glassesBtn ? `Glasses ${v.glassesOn ? 'on' : 'off'} · ${Math.round(v.size * 100)}%` : 'Glasses off', v.magBtn ? `Magnifier ${SHAPES.find(x => x[0] === v.shape)?.[1].toLowerCase()}` : 'Magnifier off'].join(' · '); })(),
     cooking: `Serves ${s.household} · ${s.stapleIds.length} staples · warn ${s.expiryWarnDays} days early`,
     storage: `${state.zones.length} places · ${state.items.length} items`,
     people: people.length ? esc(people.join(', ')) : 'Nobody yet',
@@ -129,6 +131,32 @@ function body(s) {
       <p class="small muted" style="margin:0 0 10px">A little seasonal pizazz: colors, drifting decorations and a garland on top. Auto follows the calendar.</p>
       <div class="row wrap" style="gap:6px">${[['auto', '✨ Auto'], ['off', 'Off'], ...Object.entries(SEASONS).map(([k, v]) => [k, `${v.emoji} ${v.name}`])].map(([k, l]) => `<button class="chip ${(s.season || 'auto') === k ? 'on' : ''}" data-season="${k}">${l}</button>`).join('')}</div>
     </div>`;
+
+    case 'see': { const v = see(), who = me()?.name;
+      const tog = (k, on, title, sub, last) => `<div class="setting"${last ? ' style="border:0"' : ''}><div class="grow"><b>${title}</b><small>${sub}</small></div><label class="toggle"><input type="checkbox" data-see-tog="${k}" ${on ? 'checked' : ''}><i></i></label></div>`;
+      return `${head(PAGES.see, 'Settings')}
+    <p class="small muted" style="margin:-4px 2px 12px">Just for ${who ? esc(who) : 'this phone'}: everyone else's app stays the way they like it.</p>
+    <div class="card pad" style="margin-bottom:14px">
+      <h3 style="margin-bottom:4px">👓 Reading glasses</h3>
+      <p class="small muted" style="margin:0 0 6px">Puts a glasses button on the screen. Tap it and all the writing gets bigger, and so do the things inside the fridge and cabinets. Tap again to go back. Drag the button anywhere you like.</p>
+      ${tog('glassesBtn', v.glassesBtn, 'Show the glasses button', 'A round 👓 you can move around')}
+      ${v.glassesBtn ? tog('glassesOn', v.glassesOn, 'Glasses on now', 'Same as tapping the 👓 button') : ''}
+      <div style="padding:10px 0 2px"><b style="font-weight:600">How big</b>
+        <div class="row wrap" style="gap:6px;margin-top:8px">${SIZES.map(([f, l]) => `<button class="chip ${v.size === f ? 'on' : ''}" data-see-size="${f}">${l} · ${Math.round(f * 100)}%</button>`).join('')}</div>
+        <div class="see-sample" data-rgskip><div style="font-size:${+(15 * v.size).toFixed(1)}px"><b>Milk</b> · 1 gal · use by Dec 12</div><div class="muted" style="font-size:${+(12.5 * v.size).toFixed(1)}px">This is how small writing will look with the glasses on.</div></div>
+      </div>
+    </div>
+    <div class="card pad" style="margin-bottom:14px">
+      <h3 style="margin-bottom:4px">🔍 Magnifying glass</h3>
+      <p class="small muted" style="margin:0 0 6px">Puts a magnifier button on the screen. Tap it for a glass you drag around with your finger to blow up any spot. Tap inside the glass to press what you see. Tap 🔍 again to put it away.</p>
+      ${tog('magBtn', v.magBtn, 'Show the magnifier button', 'A round 🔍 you can move around')}
+      <div style="padding:10px 0 2px"><b style="font-weight:600">Shape</b>
+        <div class="row wrap" style="gap:6px;margin-top:8px">${SHAPES.map(([k, l, e]) => `<button class="chip see-shape ${v.shape === k ? 'on' : ''}" data-see-shape="${k}">${e} ${l}</button>`).join('')}</div></div>
+      <div style="padding:12px 0 2px"><b style="font-weight:600">How much bigger</b>
+        <div class="row wrap" style="gap:6px;margin-top:8px">${ZOOMS.map(z => `<button class="chip ${v.zoom === z ? 'on' : ''}" data-see-zoom="${z}">${z}×</button>`).join('')}</div></div>
+      <div style="padding:12px 0 2px"><b style="font-weight:600">Size of the glass</b>
+        <div class="row wrap" style="gap:6px;margin-top:8px">${LENSES.map(([k, l]) => `<button class="chip ${v.lens === k ? 'on' : ''}" data-see-lens="${k}">${l}</button>`).join('')}</div></div>
+    </div>`; }
 
     case 'cooking': return `${head(PAGES.cooking, 'Settings')}
     <div class="card pad" style="margin-bottom:14px">
@@ -284,6 +312,8 @@ export function render(root, params = {}) {
     }
     if (e.target.closest('[data-week]')) return reportSheet();
     if (e.target.closest('[data-nperm]')) return askNotificationPermission();
+    const sv = e.target.closest('[data-see-size],[data-see-shape],[data-see-zoom],[data-see-lens]');
+    if (sv) { haptic(); const d = sv.dataset; setSee(d.seeSize ? { size: +d.seeSize } : d.seeShape ? { shape: d.seeShape } : d.seeZoom ? { zoom: +d.seeZoom } : { lens: d.seeLens }); return render(root); }
     const ics = e.target.closest('[data-iconstyle]'); if (ics) { haptic(); return update(st => { st.settings.icons = ics.dataset.iconstyle; }); }
     const cab = e.target.closest('[data-cab]'); if (cab) { haptic(); return update(s => { s.settings.cabinets = cab.dataset.cab; }); }
     const hh = e.target.closest('[data-hh]'); if (hh) return update(s => { s.settings.household = Math.max(1, s.settings.household + Number(hh.dataset.hh)); });
@@ -317,6 +347,7 @@ export function render(root, params = {}) {
     if (t.dataset.zname) update(s => { s.zones.find(z => z.id === t.dataset.zname).name = t.value.trim() || 'Storage'; }, 'zone');
     if (t.dataset.zkind) update(s => { s.zones.find(z => z.id === t.dataset.zkind).kind = t.value; }, 'zone');
     if (t.dataset.sname) { const [zid, sid] = t.dataset.sname.split('|'); update(s => { s.zones.find(z => z.id === zid).sections.find(x => x.id === sid).name = t.value.trim() || 'Shelf'; }, 'zone'); }
+    if (t.dataset.seeTog) { const k = t.dataset.seeTog; setSee(k === 'glassesBtn' && !t.checked ? { glassesBtn: false, glassesOn: false } : k === 'glassesBtn' ? { glassesBtn: true, glassesOn: true } : { [k]: t.checked }); render(root); }
     if (t.dataset.hap !== undefined) update(s => { s.settings.haptics = t.checked; });
     if (t.dataset.tote !== undefined) { update(s => { s.settings.tote = t.checked; s.settings.toteQuietUntil = 0; }, 'prefs'); import('../ui/helper.js').then(m => t.checked ? m.startHelper() : m.stopHelper()); }
     if (t.dataset.nk) setNotifyPref(t.dataset.nk, t.checked);

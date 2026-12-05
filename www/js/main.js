@@ -24,6 +24,7 @@ import { startStoreWatch, onHere } from './services/stores.js';
 import { liveStripHTML, liveSheet, line } from './ui/house.js';
 import { photoFromFile } from './services/vision.js';
 import { startFold } from './ui/fold.js';
+import { startEyes } from './ui/eyes.js';
 import * as kitchen from './views/kitchen.js';
 import * as stock from './views/stock.js';
 import * as recipes from './views/recipes.js';
@@ -223,6 +224,7 @@ window.addEventListener('popstate', () => { if (window.larderBack()) history.pus
 startUndoLog(); startUndo(); offerUndo(() => justChanged() ? () => doUndo() : null);
 window.addEventListener('resize', placeGlow);
 startFold(() => { placeGlow(); go(current, {}, { animate: false }); });
+startEyes();
 document.documentElement.dataset.wood = state.settings.wood;
 subscribe(() => { document.documentElement.dataset.wood = state.settings.wood; });
 
@@ -245,7 +247,7 @@ window.addEventListener('shelfstock:live-act', e => { const p = e.detail; toast(
 onHere(store => { if (store) toast(`You're at ${store.name} — your list is ready`, { icon: '🛒', action: 'Open list', onAction: () => go('list') }); });
 
 // ---------- who's signed in ----------
-function paintMe() { const b = $('[data-act=me]'); if (b) b.innerHTML = avatar(me(), 38); }
+function paintMe() { import('./ui/eyes.js').then(e => e.apply()); const b = $('[data-act=me]'); if (b) b.innerHTML = avatar(me(), 38); }
 subscribe(paintMe);
 
 function profileSheet() {

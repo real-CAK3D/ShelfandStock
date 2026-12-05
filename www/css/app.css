@@ -1253,3 +1253,23 @@ html.fold-open .fo-house { display: grid; grid-auto-flow: column; grid-auto-colu
 html.fold-open #view > .agenda { display: grid; grid-template-columns: 1fr 1fr; gap: 0 10px; }
 html.fold-open .fo-recipe { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px; }
 html.fold-open .fo-recipe h3 { margin: 14px 0 8px !important; }
+
+/* ---------- easier to see: reading glasses + magnifying glass (ui/eyes.js) ---------- */
+.eye-btn { position: fixed; left: 0; top: 0; z-index: 640; width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; touch-action: none; user-select: none;
+  background: radial-gradient(circle at 35% 30%, #fff8ea, var(--paper-2) 70%); border: 3px solid var(--brass); box-shadow: 0 4px 14px rgba(30,16,6,.35), inset 0 -3px 0 rgba(140,108,34,.25); transition: box-shadow .2s, border-color .2s; }
+.eye-btn span { font-size: 28px; line-height: 1; pointer-events: none; }
+.eye-btn.on { border-color: var(--sage); background: radial-gradient(circle at 35% 30%, #f4ffe6, var(--sage-2) 70%); box-shadow: 0 0 0 4px rgba(111,143,78,.35), 0 4px 14px rgba(30,16,6,.35); }
+.eye-btn.dragging { box-shadow: 0 10px 26px rgba(30,16,6,.45); opacity: .92; }
+.mag-lens { position: fixed; left: 0; top: 0; z-index: 630; touch-action: none; user-select: none; border-radius: 18px; }
+.mag-lens.mag-round, .mag-lens.mag-oval { border-radius: 50%; }
+.mag-lens.mag-strip { border-radius: 12px; }
+.mag-view { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; border: 5px solid var(--brass); box-shadow: 0 0 0 2px var(--brass-dark), 0 10px 30px rgba(20,10,4,.5); background: var(--wood-dark-2); }
+.mag-page { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: hidden; pointer-events: none; }
+.mag-page * { animation-duration: 0s !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition: none !important; }
+.mag-glare { position: absolute; inset: 5px; border-radius: inherit; pointer-events: none; background: linear-gradient(140deg, rgba(255,255,255,.32), rgba(255,255,255,0) 32%, rgba(255,255,255,0) 75%, rgba(255,255,255,.12)); }
+.mag-handle { position: absolute; pointer-events: auto; background: linear-gradient(90deg, var(--wood-mid-2), var(--wood-mid) 40%, var(--wood-mid-2)); border: 2px solid var(--brass-dark); }
+.mag-round .mag-handle, .mag-oval .mag-handle { width: 22px; height: 70px; border-radius: 11px; right: 2%; bottom: 2%; transform-origin: 50% 0; transform: translate(50%, 85%) rotate(-45deg) translateY(10px); }
+.mag-square .mag-handle, .mag-rect .mag-handle, .mag-strip .mag-handle { width: 60px; height: 18px; border-radius: 0 0 10px 10px; left: 50%; bottom: -16px; transform: translateX(-50%); border-top: 0; }
+.mag-lens.dragging .mag-view { box-shadow: 0 0 0 2px var(--brass-dark), 0 16px 40px rgba(20,10,4,.55); }
+.see-sample { margin: 6px 0 4px; padding: 10px 12px; border-radius: 12px; background: var(--paper-2); border: 1px solid var(--paper-3); line-height: 1.35; }
+.see-shape { display: inline-flex; align-items: center; gap: 6px; }
