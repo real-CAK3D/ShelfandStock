@@ -166,4 +166,7 @@ export const imgTag = (src, extra = '', fallback = '') => {
   if (String(src).startsWith('photo:')) { const id = src.slice(6), have = globalThis.__ssPhotos?.get(id); return `<img ${extra} src="${attr(have || PH)}" data-photo="${attr(id)}" ${have ? 'data-filled="1"' : ''} data-fallback="${attr(fallback)}" alt="">`; }
   return `<img ${extra} src="${attr(src)}" alt="">`;
 };
-export const imgOrEmoji = (it, cls = 'em') => String(it.image || '').startsWith('photo:') ? imgTag(it.image, `class="${cls}" loading="lazy"`, it.emoji || '📦') : it.image ? `<img class="${cls}" src="${attr(it.image)}" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'${cls}',textContent:'${it.emoji || '📦'}'}))">` : `<span class="${cls}">${it.emoji || '📦'}</span>`;
+export const imgOrEmoji = (it, cls = 'em') => String(it.image || '').startsWith('photo:') ? imgTag(it.image, `class="${cls}" loading="lazy"`, it.emoji || '📦') : it.image ? (String(it.ownPhoto || '').startsWith('photo:')
+  // the store's picture; when it can't load (offline, link gone) the household's own photo of it takes over
+  ? `<img class="${cls}" src="${attr(it.image)}" alt="" loading="lazy" data-own="${attr(imgTag(it.ownPhoto, `class="${cls}"`, it.emoji || '📦'))}" onerror="this.onerror=null;this.outerHTML=this.dataset.own">`
+  : `<img class="${cls}" src="${attr(it.image)}" alt="" loading="lazy" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'${cls}',textContent:'${it.emoji || '📦'}'}))">`) : `<span class="${cls}">${it.emoji || '📦'}</span>`;

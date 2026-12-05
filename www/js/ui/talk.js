@@ -1,7 +1,7 @@
 // Talking to Tote: you say what happened (or ask), and it's done in the app. He does the clear ones right away, with
 // Undo on each; anything he isn't sure of he asks about first. Nothing leaves the phone to work out what you meant.
 
-import { putAwayTarget, state, update, undoLast, undoList, recipeById, removeEvent, saveEvent, who, adjustQty, restockItem, addItem, addToList, groupOf, groupQty, transact, usageInfo, isPaused, addPause, endPause, setPace, stillGood, suggestions, recipeMatch, itemStatus, shelfLifeDays, storageKind, fmtQty, fmtDate, parseQty, today, addDays, paceKey, isLead } from '../store.js';
+import { putAwayTarget, matchingItem, state, update, undoLast, undoList, recipeById, removeEvent, saveEvent, who, adjustQty, restockItem, addItem, addToList, groupOf, groupQty, transact, usageInfo, isPaused, addPause, endPause, setPace, stillGood, suggestions, recipeMatch, itemStatus, shelfLifeDays, storageKind, fmtQty, fmtDate, parseQty, today, addDays, paceKey, isLead } from '../store.js';
 import { FOOD_BY_ID, matchFood } from '../data/foods.js';
 import { openSheet, esc, attr, toast, haptic, $ } from './dom.js';
 import { actions } from '../router.js';
@@ -24,6 +24,63 @@ const tote = () => window.__tote?.alive?.() ? window.__tote : null;
 
 // someone else's locked or private things aren't Tote's to change
 const locked = it => { const d = decide({ kind: 'item', type: 'update', id: it.id, patch: { qty: 1 } }); return d.mode === 'apply' ? '' : d.reason || 'That one’s locked. Its owner has to say OK first.'; };
+
+// ---------- a photo of something we bought ----------
+// "put it in the pantry, top shelf" → that shelf. The laundry shelves are what this house calls "the pantry";
+// the closet one is "the closet pantry".
+const ALIAS = { 'laundry-top': 'pantry laundry washer dryer', 'laundry-mid': 'pantry laundry washer dryer', 'laundry-counter': 'laundry washer dryer counter', pantry: 'closet pantry', fridge: 'fridge refrigerator', freezer: 'freezer', counter: 'counter', island: 'island' };
+const SHELF = ['top', 'middle', 'bottom', 'door', 'drawer', 'left', 'right', 'floor', 'bin', 'butter', 'crisper', 'second', 'third'];
+export function placeNamed(text) {
+  const said = new Set(String(text || '').toLowerCase().replace(/[^a-z ]+/g, ' ').split(/\s+/).filter(w => w.length > 2 && !['the', 'put', 'and', 'with', 'shelf', 'one', 'them', 'goes', 'into'].includes(w)));
+  if (!said.size) return null;
+  let best = null;
+  for (const z of state.zones) {
+    const zw = new Set(`${z.name} ${ALIAS[z.id] || ''}`.toLowerCase().replace(/[^a-z ]+/g, ' ').split(/\s+/).filter(w => w.length > 2));
+    let zs = 0; for (const w of said) if (zw.has(w) && !SHELF.includes(w)) zs += w === 'pantry' && z.id === 'pantry' && !said.has('closet') ? 1 : 2;
+    if (!zs) continue;
+    for (const s of z.sections) {
+      const sw = s.name.toLowerCase(); let ss = 0; for (const w of said) if (SHELF.includes(w) && sw.includes(w)) ss++;
+      const score = zs * 10 + ss;
+      if (!best || score > best.score) best = { score, zone: z, section: s, exact: ss > 0 };
+    }
+  }
+  return best;
+}
+function fromPhoto(seen, said) {
+  const p = seen.product, food = p?.foodId ? FOOD_BY_ID[p.foodId] : seen.candidates[0]?.food;
+  if (!p && !food) return null;
+  const n = Number((said.match(/\b(\d+)\b/) || [])[1]) || ({ two: 2, three: 3, four: 4, five: 5, six: 6 }[(said.match(/\b(two|three|four|five|six)\b/i) || [])[1]?.toLowerCase()]) || 1;
+  const place = placeNamed(said), date = seen.date?.date || null, dateType = date ? (seen.date.type || 'Best by') : 'Estimated';
+  const name = p?.name || food.name, brand = p?.brand || '';
+  // the same barcode is the same thing; then the same food and brand, whatever unit it was counted in
+  const low = x => String(x || '').toLowerCase();
+  const have = (seen.code && state.items.find(x => x.barcode === seen.code && !x.boxId))
+    || matchingItem(food?.id || null, p?.unit || food?.unit, brand, '', name)
+    || (food && state.items.find(x => x.foodId === food.id && !x.boxId && (!brand || low(x.brand).includes(low(brand)) || low(brand).includes(low(x.brand)))))
+    || (() => { const c = rank(wordsOf(name))[0]; return c?.all && !c.it.boxId ? c.it : null; })() || null;
+  if (have && seen.code && !have.barcode) update(s => { const x = s.items.find(y => y.id === have.id); if (x) x.barcode = seen.code; }, 'item-save'); // next time it's instant
+  const life = food ? shelfLifeDays(food, have ? storageKind(have) : 'pantry') : 0, expires = date || (life ? addDays(today(), life) : null);
+  // somewhere new, or the same shelf we already keep it on: a new batch there. Otherwise its usual home.
+  if (have && (!place || (place.zone.sections.some(s => s.id === have.sectionId)))) {
+    const to = place ? have : putAwayTarget(have);
+    restockItem(to.id, { qty: n, expires, dateType });
+    if (p?.image && !String(to.image || '').startsWith('http')) update(s => { const x = s.items.find(y => y.id === to.id); if (x) { if (String(x.image || '').startsWith('photo:')) x.ownPhoto = x.image; x.image = p.image; } }, 'item-photos');
+    return { id: to.id, msg: `Added ${amt(n, to.unit)} ${label(to)} to ${crumb(to)}${have.id !== to.id ? ', with the others' : ''}. That’s ${amt(groupQty(to), to.unit)} in all now${date ? `. ${dateType} ${fmtDate(date)}` : ''}.` };
+  }
+  // something we have, put somewhere new: a linked copy of ours there, counted as backup
+  if (have && place) {
+    const g = have.group || have.id;
+    if (!have.group) update(s => { const x = s.items.find(y => y.id === have.id); if (x) x.group = g; }, 'item-save');
+    const it = addItem({ name: have.name, foodId: have.foodId, cat: have.cat, emoji: have.emoji, brand: have.brand || '', kind: have.kind || '', size: have.size || '', barcode: have.barcode || seen.code || '', image: have.image || p?.image || '', unit: have.unit, qty: n, expires, dateType, sectionId: place.section.id });
+    update(s => { const x = s.items.find(y => y.id === it.id); if (x) { x.group = g; x.pull = 'stock'; if (have.ownPhoto) x.ownPhoto = have.ownPhoto; } }, 'item-save');
+    const at = state.items.find(x => x.id === it.id) || it;
+    return { id: it.id, msg: `Added ${amt(n, at.unit)} ${label(at)} to ${crumb(at)}, as backup for the one in ${crumb(have)}${place.exact ? '' : ' (say which shelf and I’ll move it)'}${date ? `. ${dateType} ${fmtDate(date)}` : ''}.` };
+  }
+  const it = addItem({ name, foodId: food?.id || null, brand, size: p?.quantity || '', barcode: seen.code || '', image: p?.image || '', qty: n, expires, dateType, ...(place ? { sectionId: place.section.id } : {}), ...(food?.unit ? { unit: food.unit } : {}) });
+  if (seen.photo) import('../services/photos.js').then(async ph => { const id = 'photo:' + await ph.savePhoto(seen.photo); update(s => { const x = s.items.find(y => y.id === it.id); if (!x) return; if (x.image) x.ownPhoto = id; else x.image = id; }, 'item-photos'); });
+  const at = state.items.find(x => x.id === it.id) || it;
+  return { id: it.id, msg: `Added ${amt(n, at.unit)} ${label(at)} to ${crumb(at)}${place && !place.exact ? ' (say which shelf and I’ll move it)' : ''}${date ? `. ${dateType} ${fmtDate(date)}` : ''}.` };
+}
 
 // ---------- doing it ----------
 function doStock(r) {
@@ -91,10 +148,10 @@ export function talkSheet(text = '') {
   const t = tote(); let off, loud = false, gone = false, queue = Promise.resolve();
   openSheet({
     title: '💬 Tote', cls: 'talk-sheet',
-    html: `<div class="talk-top" data-top><div class="talk-hi"><b>Tell me what you ate, used, bought or need.</b><small>Or ask me what to cook, what’s running out, or how long something’s been here.</small></div><div class="talk-spot" data-spot></div></div>
+    html: `<div class="talk-top" data-top><div class="talk-hi"><b>Tell me what you ate, used, bought or need.</b><small>Or ask me what to cook, what’s running out, or how long something’s been here. 📷 Show me what you bought (type where it goes first, like “pantry, top shelf”), or a receipt.</small></div><div class="talk-spot" data-spot></div></div>
       <div class="talk-log" data-log aria-live="polite"></div>
       <div class="chips talk-eg" data-eg>${EXAMPLES.map(e => `<button type="button" class="chip">${esc(e)}</button>`).join('')}<button type="button" class="chip" data-usage>⏱️ Time in the house</button></div>
-      <form class="talk-form" data-form>${canListen() ? '<button type="button" class="btn btn-ghost" data-mic aria-label="Speak">🎤</button>' : ''}<input class="input" data-say placeholder="“ate 2 eggs, need bread”" enterkeyhint="send" autocomplete="off" aria-label="Tell Tote"><button class="btn btn-brass" aria-label="Send">➤</button></form>`,
+      <form class="talk-form" data-form><label class="btn btn-ghost" data-snap aria-label="Show Tote a photo">📷<input type="file" accept="image/*" multiple hidden data-snapin></label>${canListen() ? '<button type="button" class="btn btn-ghost" data-mic aria-label="Speak">🎤</button>' : ''}<input class="input" data-say placeholder="“ate 2 eggs, need bread”" enterkeyhint="send" autocomplete="off" aria-label="Tell Tote"><button class="btn btn-brass" aria-label="Send">➤</button></form>`,
     onMount: (b, close) => {
       const log = $('[data-log]', b), inp = $('[data-say]', b);
       const stand = () => { const r = $('[data-spot]', b)?.getBoundingClientRect(); if (r && r.width) tote()?.front({ x: r.left, y: r.top }); else tote()?.back(); };
@@ -321,6 +378,21 @@ export function talkSheet(text = '') {
         }
       };
       $('[data-form]', b).addEventListener('submit', e => { e.preventDefault(); loud = false; const v = inp.value; inp.value = ''; hear(v); });
+      // photos: what it is from the barcode and label, where it goes from what you typed or where it already lives
+      $('[data-snapin]', b).addEventListener('change', async e => {
+        const files = [...e.target.files].slice(0, 4); e.target.value = ''; if (!files.length) return;
+        const said = inp.value.trim(); inp.value = '';
+        me(`📷 ${files.length > 1 ? files.length + ' photos' : 'A photo'}${said ? ': ' + said : ''}`); down();
+        const wait = bot('<p>Taking a look…</p>', { move: 'think', face: 'curious' }), say = t => { const p = wait.querySelector('p'); if (p) p.textContent = t; };
+        let seen; try { seen = await (await import('../services/vision.js')).identify(files, say); } catch (err) { wait.remove(); return bot(`<p>I couldn’t read that photo (${esc(err.message || 'unknown')}).</p>`, { move: 'shrug' }); }
+        wait.remove();
+        // a receipt: hand it to the receipt reader, which goes through it line by line
+        const { parseReceipt } = await import('../services/ocr.js'), rc = !seen.product && seen.text ? parseReceipt(seen.text) : null;
+        if (rc && rc.items.length >= 3) { bot(`<p>That’s a receipt with ${rc.items.length} things on it. Let’s go through them.</p>`, { move: 'pack' }); return go(() => import('./receipt.js').then(m => m.receiptFlow({ text: seen.text }))); }
+        const m = transact(() => fromPhoto(seen, said));
+        if (!m.out) return bot(`<p>I couldn’t tell what that is. Try a photo of the barcode, or the front with the name showing.</p>`, { move: 'shrug' });
+        did({ kind: 'stock', act: 'add', pick: m.out.id }, m.out.msg, m.undo);
+      });
       b.querySelectorAll('[data-eg] .chip').forEach(c => c.onclick = () => c.dataset.usage != null ? usageSheet() : hear(c.textContent));
       $('[data-mic]', b)?.addEventListener('click', async e => { const m = e.currentTarget; m.classList.add('on'); tote()?.react('think', 'curious'); const s = await listen({ onPartial: p => { inp.value = p; } }); m.classList.remove('on'); inp.value = ''; if (s && !gone) { loud = true; await hear(s); } });
       if (text) setTimeout(() => hear(text), 350); else setTimeout(() => inp.focus({ preventScroll: true }), 420);

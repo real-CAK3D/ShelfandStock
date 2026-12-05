@@ -9,7 +9,7 @@ import { iso } from './data/holidays.js';
 const KEY = 'shelfstock.state';
 const OLD_KEY = 'larder.state'; // before the rename to Shelf & Stock
 const VERSION = 19;
-export const APP_VERSION = '1.28.0'; // shown in Settings; android/app/build.gradle's versionName matches it
+export const APP_VERSION = '1.29.0'; // shown in Settings; android/app/build.gradle's versionName matches it
 
 // Who is signed in on this phone (see services/people.js); read directly to avoid an import cycle.
 export const who = () => { try { return localStorage.getItem('shelfstock.session'); } catch { return null; } };
@@ -150,7 +150,7 @@ function cleanFacts(f) {
   };
 }
 export function sanitize(s) {
-  for (const i of s.items || []) { i.emoji = cleanEmoji(i.emoji); if (i.image) i.image = cleanImg(i.image); if (i.labelPics) i.labelPics = cleanPics(i.labelPics); if (i.facts) i.facts = cleanFacts(i.facts); }
+  for (const i of s.items || []) { i.emoji = cleanEmoji(i.emoji); if (i.image) i.image = cleanImg(i.image); if (i.ownPhoto) i.ownPhoto = /^photo:[\w-]{4,64}$/.test(i.ownPhoto) ? i.ownPhoto : ''; if (i.labelPics) i.labelPics = cleanPics(i.labelPics); if (i.facts) i.facts = cleanFacts(i.facts); }
   for (const e of s.shopping || []) { if (e.emoji != null) e.emoji = cleanEmoji(e.emoji, '🛒'); if (e.image) e.image = cleanImg(e.image); }
   for (const e of s.events || []) if (e.emoji != null) e.emoji = cleanEmoji(e.emoji, '🍽️');
   for (const r of s.recipes || []) { r.emoji = cleanEmoji(r.emoji, '🍲'); if (r.image) r.image = cleanImg(r.image); if (r.url) r.url = /^https:\/\/[^\s"'<>`]+$/i.test(r.url) ? r.url : ''; }
