@@ -47,14 +47,22 @@ export function speak(text, opts = {}) {
 
 // ---------- listening ----------
 const SR = () => window.SpeechRecognition || window.webkitSpeechRecognition;
-const useNukebox = () => (voicePrefs().ears || 'auto') !== 'phone' && brainOn() && canRecord(); // auto: nukebox's Whisper whenever it's on
+let pageMicBroke = false; // this phone's web view wouldn't open the mic: its own speech recognizer handles it for the rest of the run
+const useNukebox = () => !pageMicBroke && (voicePrefs().ears || 'auto') !== 'phone' && brainOn() && canRecord(); // auto: nukebox's Whisper whenever it's on
 export const canListen = () => !!(N()?.hear || N()?.listen || SR() || useNukebox());
 let rec = null;
 export function stopListening() { stopRecording(); try { N()?.hearStop ? N().hearStop() : rec?.abort(); } catch { } }
 // what was said, or ''. quiet = no popups (hands-free)
 export async function listen(opts = {}) {
   stopSpeaking();
-  if (useNukebox()) { try { return await recordAndHear(opts); } catch (e) { if (!opts.quiet) toast(e.mic ? 'Tote needs the microphone to hear you' : 'nukebox didn’t answer, so I’m using this phone’s ears', { icon: '🎤' }); if (e.mic) return ''; } }
+  if (useNukebox()) {
+    try { return await recordAndHear(opts); } catch (e) {
+      // some phones (seen on a Galaxy S24) refuse the page the mic even with the app's microphone permission on.
+      // Don't stop at a "needs the microphone" message: the phone's own speech recognizer asks for and uses it natively.
+      if (e.mic) { pageMicBroke = true; console.warn('page mic refused:', e.why); }
+      else if (!opts.quiet) toast('nukebox didn’t answer, so I’m using this phone’s ears', { icon: '🎤' });
+    }
+  }
   return phoneListen(opts);
 }
 const phoneListen = ({ onPartial, quiet = false } = {}) => new Promise(res => {

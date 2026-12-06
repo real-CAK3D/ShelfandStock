@@ -30,7 +30,7 @@ const resample = (x, from) => { if (from === RATE) return x; const n = Math.floo
 // record until they stop talking. null if nothing was said
 export async function record() {
   stopRecording();
-  let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } }); } catch { throw Object.assign(new Error('no microphone'), { mic: true }); }
+  let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } }); } catch (e) { throw Object.assign(new Error('no microphone'), { mic: true, why: e?.name || String(e) }); }
   const ctx = new (window.AudioContext || window.webkitAudioContext)(); await ctx.resume?.();
   const src = ctx.createMediaStreamSource(stream), node = ctx.createScriptProcessor(2048, 1, 1), parts = [];
   let floor = 0, frames = 0, spoke = 0, quiet = 0, total = 0;

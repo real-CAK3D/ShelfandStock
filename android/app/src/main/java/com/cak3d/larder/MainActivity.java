@@ -658,6 +658,7 @@ public class MainActivity extends Activity {
         }
         if (req == REQ_MIC) {
             if (grants.length > 0 && grants[0] == PackageManager.PERMISSION_GRANTED) startHearing();
+            else if (!shouldShowRequestPermissionRationale(Manifest.permission.RECORD_AUDIO)) micSettings();
             else heard("", "Tote needs the microphone to hear you");
             return;
         }
@@ -714,6 +715,12 @@ public class MainActivity extends Activity {
         tts.setSpeechRate(Math.max(.4f, Math.min(2f, rate)));
         tts.setPitch(Math.max(.4f, Math.min(2f, pitch)));
         if (tts.speak(text.length() > 1200 ? text.substring(0, 1200) : text, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, String.valueOf(id)) != android.speech.tts.TextToSpeech.SUCCESS) spoke(String.valueOf(id));
+    }
+    // Android stops asking once the mic was turned down twice ("don't ask again"), so a tap on Tote's mic did nothing but
+    // repeat the message. Send them straight to this app's page in Settings, where Permissions > Microphone turns it on.
+    private void micSettings() {
+        heard("", "The microphone is off for Shelf & Stock. Turn it on in Permissions › Microphone, then come back.");
+        try { startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); } catch (ActivityNotFoundException ignored) { }
     }
     private void heard(String text, String why) { web.evaluateJavascript("window.__heard && window.__heard(" + JSONObject.quote(text) + "," + JSONObject.quote(why) + ")", null); }
     private void startHearing() {

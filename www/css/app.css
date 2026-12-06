@@ -787,7 +787,8 @@ img.emo { width: 1.18em; height: 1.18em; vertical-align: -0.22em; object-fit: co
   .sheet, .inside { max-width: 520px; margin: 0 auto; }
 }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
+  /* play each animation once, instantly; without the count, looping ones (orbits, Tote's peek) spun thousands of times a second */
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
 
 /* food recalls (openFDA) */
