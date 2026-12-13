@@ -257,6 +257,15 @@ public class MainActivity extends Activity {
 
     private BarcodeScanner barcodeReader;
 
+    private static String formatName(int f) {
+        switch (f) {
+            case Barcode.FORMAT_UPC_A: return "UPC_A"; case Barcode.FORMAT_UPC_E: return "UPC_E"; case Barcode.FORMAT_EAN_13: return "EAN_13"; case Barcode.FORMAT_EAN_8: return "EAN_8";
+            case Barcode.FORMAT_CODE_128: return "CODE_128"; case Barcode.FORMAT_CODE_39: return "CODE_39"; case Barcode.FORMAT_CODE_93: return "CODE_93"; case Barcode.FORMAT_CODABAR: return "CODABAR";
+            case Barcode.FORMAT_ITF: return "ITF"; case Barcode.FORMAT_QR_CODE: return "QR_CODE"; case Barcode.FORMAT_PDF417: return "PDF417"; case Barcode.FORMAT_AZTEC: return "AZTEC"; case Barcode.FORMAT_DATA_MATRIX: return "DATA_MATRIX";
+            default: return "OTHER";
+        }
+    }
+
     private void codeDone(int id, boolean ok, String value) {
         final String b64 = Base64.encodeToString((value == null ? "" : value).getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP);
         runOnUiThread(() -> web.evaluateJavascript("window.__nativeCodeDone && window.__nativeCodeDone(" + id + "," + ok + ",'" + b64 + "')", null));
@@ -290,6 +299,30 @@ public class MainActivity extends Activity {
                         .addOnCanceledListener(() -> codeDone(id, false, "cancelled"))
                         .addOnFailureListener(e -> codeDone(id, false, "failed"));
                 } catch (Throwable t) { codeDone(id, false, "failed"); }
+            });
+        }
+
+        // Any kind of barcode or QR code (a coupon, a loyalty card): returns "FORMAT|value".
+        @JavascriptInterface
+        public void scanAny(final int id) {
+            runOnUiThread(() -> {
+                try {
+                    GmsBarcodeScannerOptions opts = new GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_ALL_FORMATS).enableAutoZoom().build();
+                    GmsBarcodeScanning.getClient(MainActivity.this, opts).startScan()
+                        .addOnSuccessListener(b -> codeDone(id, true, formatName(b.getFormat()) + "|" + b.getRawValue()))
+                        .addOnCanceledListener(() -> codeDone(id, false, "cancelled"))
+                        .addOnFailureListener(e -> codeDone(id, false, "failed"));
+                } catch (Throwable t) { codeDone(id, false, "failed"); }
+            });
+        }
+
+        // Full brightness while a coupon's barcode is on screen, so the store's scanner can read it.
+        @JavascriptInterface
+        public void brightScreen(final boolean on) {
+            runOnUiThread(() -> {
+                android.view.WindowManager.LayoutParams lp = getWindow().getAttributes();
+                lp.screenBrightness = on ? 1f : android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
+                getWindow().setAttributes(lp);
             });
         }
 

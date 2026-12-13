@@ -1277,3 +1277,70 @@ html.fold-open .fo-recipe h3 { margin: 14px 0 8px !important; }
 .mag-lens.dragging .mag-view { box-shadow: 0 0 0 2px var(--brass-dark), 0 16px 40px rgba(20,10,4,.55); }
 .see-sample { margin: 6px 0 4px; padding: 10px 12px; border-radius: 12px; background: var(--paper-2); border: 1px solid var(--paper-3); line-height: 1.35; }
 .see-shape { display: inline-flex; align-items: center; gap: 6px; }
+
+/* ---------- deals & coupons (1.30.0) ---------- */
+.deals-full .sheet-body { padding-bottom: calc(24px + var(--safe-b)); }
+.dl-tabs { margin: 0 0 10px; }
+.dl-tabs button { flex: 1; }
+.dl-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--ink-2); margin: 0 2px 8px; }
+.dl-intro { margin: 0 2px 8px; }
+.dl-card { background: var(--paper); border: 1px solid var(--paper-3); border-left: 5px solid var(--ink-3); border-radius: 16px; padding: 12px; margin-bottom: 10px; box-shadow: 0 1px 2px rgba(45, 26, 12, .06); }
+.dl-card.t-mine { border-left-color: var(--sage); }
+.dl-card.t-verified { border-left-color: var(--sky); }
+.dl-card.t-check { border-left-color: var(--honey); }
+.dl-card.t-expired { border-left-color: var(--paper-3); opacity: .6; }
+.dl-top { display: flex; gap: 10px; align-items: flex-start; }
+.dl-pic { width: 48px; height: 48px; border-radius: 12px; object-fit: cover; flex: 0 0 auto; background: var(--paper-2); }
+.dl-em { display: grid; place-items: center; font-size: 26px; }
+.dl-what { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.dl-what b { font-size: 15px; line-height: 1.25; }
+.dl-what small { color: var(--ink-3); font-size: 12.5px; }
+.dl-why { color: var(--brass-dark) !important; font-weight: 600; }
+.dl-money { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 8px 0 6px; }
+.dl-now { font: 700 22px Fraunces, Georgia, serif; color: var(--ink); }
+.dl-now.dl-lbl { font-size: 17px; }
+.dl-money s { color: var(--ink-3); font-size: 14px; }
+.dl-off { color: var(--sage); font-weight: 700; font-size: 13.5px; }
+.dl-unit { color: var(--ink-2); font-size: 12.5px; }
+.dl-meta { display: flex; flex-wrap: wrap; gap: 5px; }
+.dl-meta .pill.bad { background: var(--tomato-2); color: var(--tomato); }
+.dl-not { margin: 8px 0 0; font-size: 12.5px; color: var(--ink-2); background: var(--honey-2); border-radius: 10px; padding: 6px 9px; }
+.dl-act { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.dl-act .btn { flex: 1 1 auto; }
+.dl-totals { display: flex; flex-wrap: wrap; gap: 8px; background: var(--sage-2); border-radius: 14px; padding: 10px 12px; margin: 0 0 10px; }
+.dl-totals > div { flex: 1 1 40%; display: flex; flex-direction: column; }
+.dl-totals small { color: var(--ink-2); font-size: 12px; }
+.dl-totals b { font: 700 22px Fraunces, Georgia, serif; color: var(--ink); }
+.dl-totals b.muted { color: var(--ink-3); }
+.dl-note { flex-basis: 100%; color: var(--ink-3) !important; }
+.dl-tip { display: block; background: var(--sky-2); color: var(--ink-2); border-radius: 10px; padding: 6px 9px; font-size: 12.5px; margin: 6px 0; }
+.dl-strip { display: block; width: calc(100% - 72px); text-align: left; background: var(--sage-2); border: 0; border-radius: 10px; padding: 6px 10px; font-size: 13px; color: var(--ink-2); }
+.l-sub.dl-pill { color: var(--sage); font-weight: 600; }
+.l-sub.dl-pill.t-check { color: var(--brass-dark); }
+.cp-row { width: 100%; text-align: left; }
+.cp-go { font-size: 12px; font-weight: 700; color: var(--sky); }
+.sheet.cp-full { background: #fff; }
+.cp-card { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; padding: 10px 4px 16px; color: #111; }
+.cp-item { font-size: 19px; }
+.cp-val { font: 700 26px Fraunces, Georgia, serif; color: #1c5e20; }
+.cp-code { width: 100%; background: #fff; padding: 12px 0; }
+.bc-svg { width: 100%; max-width: 520px; height: auto; display: block; margin: 0 auto; }
+.bc-svg.bc-sq { max-width: 300px; }
+.cp-digits { font: 700 26px ui-monospace, monospace; letter-spacing: 2px; }
+.cp-img { max-width: 100%; max-height: 46vh; border-radius: 10px; }
+.cp-card small { color: #444; }
+.sv-bar { display: grid; grid-template-columns: minmax(80px, 34%) 1fr auto; align-items: center; gap: 8px; margin: 6px 2px; font-size: 13px; }
+.sv-bar i { height: 10px; border-radius: 6px; background: var(--sage); min-width: 3px; }
+.st-card { background: var(--paper); border: 1px solid var(--paper-3); border-radius: 14px; padding: 10px 12px; margin-bottom: 8px; display: flex; flex-direction: column; gap: 3px; }
+.st-card.fav { border-color: var(--brass); }
+.st-card small { font-size: 12.5px; color: var(--ink-2); }
+.st-top { display: flex; justify-content: space-between; align-items: center; }
+.st-star { border: 0; background: none; font-size: 22px; color: var(--brass); padding: 0 4px; }
+.st-open { color: var(--sage) !important; font-weight: 600; }
+.st-shut { color: var(--tomato) !important; font-weight: 600; }
+.pl-say { font: 600 16px Fraunces, Georgia, serif; color: var(--ink); margin: 0 0 10px; }
+.pl-split { background: var(--sky-2); border-radius: 12px; padding: 8px 10px; margin-bottom: 10px; font-size: 13.5px; display: flex; flex-direction: column; align-items: flex-start; }
+.pl-row { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; background: var(--paper); border: 1px solid var(--paper-3); border-radius: 12px; padding: 8px 10px; margin-bottom: 6px; font-size: 13.5px; }
+.pl-row.best { border-color: var(--sage); box-shadow: 0 0 0 2px var(--sage-2); }
+.pl-row small { grid-column: 1 / -1; color: var(--ink-3); }
+.pl-all { grid-column: 2; grid-row: 1; font: 700 18px Fraunces, Georgia, serif; }

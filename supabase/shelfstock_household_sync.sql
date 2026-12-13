@@ -96,3 +96,10 @@ revoke all on shelfstock.photos from public, anon, authenticated;
 -- public.shelfstock_import_take(code) → payload   (anon)
 -- public.shelfstock_import_photo(code, id, data_url) → true   (service role only; used once by a
 --   since-retired edge function to copy Home Inventory's private photos into the package)
+
+-- ---- migration shelfstock_deals_feed: offers for the house (1.30.0) ----
+-- shelfstock.deals_feed (household_id pk, deals jsonb, policies jsonb, changes jsonb, source, fetched_at)
+-- public.shelfstock_deals_put(code, deals[], policies[], source) -> {added, gone, changed, at}
+--   nukebox/tote-deals.mjs posts a cleaned copy of the Lewiston Savings Ledger's /api/deals + /api/policies every 6 hours
+-- public.shelfstock_deals_get(code) -> (deals, policies, changes, fetched_at)
+-- (full function bodies applied via the Supabase migration of the same name)

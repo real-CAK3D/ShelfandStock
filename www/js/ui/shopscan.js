@@ -16,7 +16,11 @@ export async function scanCode() {
 export async function scanToCross({ list, cross, at }) {
   const code = await scanCode(); if (!code) return;
   const r = await judgeScan(code, list()), again = { action: 'Scan next', onAction: () => scanToCross({ list, cross, at }), ms: 6000 };
-  if (r.kind === 'match') { cross(r.entry.id); haptic(30); return toast(`Right one! ${Number(r.entry.qty) > 1 ? `Get ${fmtQty(r.entry.qty)}. ` : ''}${r.entry.name}`, { icon: '✅', ...again }); }
+  if (r.kind === 'match') {
+    // a deal on it: say so at the shelf, with the check one tap away
+    const { dealForEntry, trust, savingsFor } = await import('../services/deals.js'), d = dealForEntry(r.entry);
+    if (d) { cross(r.entry.id); haptic(30); const a = savingsFor(d, Number(r.entry.qty) || 1); return toast(`Right one! 🏷️ ${d.store}: ${d.valueLabel}${a ? `, saves ${money(a)}` : ''}${trust(d) === 'check' ? '. Check it?' : ''}`, { icon: '✅', action: trust(d) === 'check' ? 'Check deal' : 'Coupons', onAction: () => import('./deals.js').then(m => trust(d) === 'check' ? m.confirmSheet(d) : m.dealsPage('book')), ms: 8000 }); }
+    cross(r.entry.id); haptic(30); return toast(`Right one! ${Number(r.entry.qty) > 1 ? `Get ${fmtQty(r.entry.qty)}. ` : ''}${r.entry.name}`, { icon: '✅', ...again }); }
   if (r.kind === 'done') return toast(`${r.entry.name} is already crossed off`, { icon: '☑️', ...again });
   if (r.kind === 'differs') return differs(r, { list, cross, at });
   if (r.kind === 'extra') return extra(r, { list, cross, at });

@@ -290,6 +290,8 @@ function profileSheet() {
   startEmoji();
   startSeasons();
   startStoreWatch();
+  // offers from the Lewiston Savings Ledger (copied into the household's deals feed by nukebox); redraw the list when they change
+  import('./services/deals.js').then(m => { m.onDeals(() => { if (current === 'list') { const y = view.scrollTop; VIEWS.list.render(view, {}); view.scrollTop = y; } }); m.loadDeals(); setInterval(() => { if (document.visibilityState === 'visible') m.loadDeals(); }, 30 * 6e4); }).catch(() => { });
   if (!(state.members || []).length) { const ms = await seedMembers(); update(s => { s.members = ms; }, 'member'); }
   paintMe();
   if (!state.settings.onboarded) {

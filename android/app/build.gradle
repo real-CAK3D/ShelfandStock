@@ -6,8 +6,8 @@ android {
         applicationId 'com.cak3d.shelfandstock'
         minSdk 24
         targetSdk 36
-        versionCode 12901
-        versionName '1.29.1'
+        versionCode 13000
+        versionName '1.30.0'
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     buildTypes { release { minifyEnabled false } }

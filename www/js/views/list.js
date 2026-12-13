@@ -21,6 +21,7 @@ import { recipeEditor } from './recipes.js';
 import { entryPic, listSheet, restockBoard } from '../ui/listadd.js';
 import { totals, unitPrice, budget, noteCross, finishWalk, walkSort, learned, forgetWalk } from '../services/trip.js';
 import { scanToCross, priceSheet, budgetSheet } from '../ui/shopscan.js';
+import { dealForEntry, listSavings, savingsFor, priceOf, trust, forTheHouse } from '../services/deals.js';
 
 const ORDER = CATEGORIES.map(c => c.id);
 let morePerish = false, moreRestock = false; // the suggestion lists start short
@@ -44,6 +45,7 @@ export function render(root) {
           <button class="cb" data-check="${e.id}" aria-label="Check ${attr(e.name)}">${icon('check')}</button>
           <button class="l-pic" data-edit="${e.id}" aria-label="Change ${attr(e.name)}">${entryPic(e, 'lthumb')}</button>
           <span class="lt" style="${tint(e.cat)}"><b>${esc(e.name)}${recalled.has(e.id) ? ' <span class="pill bad" title="Possible recall">⚠️ recall</span>' : ''}</b>${what(e) || e.aisle ? `<small class="l-what">${e.aisle ? `<span class="aisle-pill">${/^\d/.test(e.aisle) ? 'Aisle ' : ''}${esc(e.aisle)}</span> ` : ''}${esc(what(e))}</small>` : ''}${e.reasons?.length || e.by ? `<small>${e.by ? `<span class="by">${avatar(memberById(e.by), 16)} ${esc(firstName(e.by))}</span>${e.reasons?.length ? ' · ' : ''}` : ''}${esc((e.reasons || []).join(' · '))}</small>` : ''}
+          ${(d => d && !e.done ? (a => `<button class="l-sub dl-pill t-${trust(d)}" data-dealpill="${e.id}">🏷️ ${esc(d.store)}: ${esc(d.valueLabel)}${a ? ` · saves ${money(a)}` : ' · check it'}</button>`)(savingsFor(d, Number(e.qty) || 1)) : '')(dealForEntry(e))}
           ${!e.aisle && !e.done ? `<button class="l-sub" data-setstore="${e.id}">📍 ${e.store ? `Find the aisle at ${esc(e.store)}` : 'Add an aisle or section'}</button>` : ''}
           ${e.done ? '' : (() => { const subs = subsFor(e.foodId, e.name); return `<button class="l-sub" data-subs="${e.id}">🔁 ${subs.length ? `or ${esc(subs.map(s => s.name).join(', or '))}` : 'If it’s not there…'}</button>`; })()}
           ${byStore ? '' : `<button class="l-store" data-setstore="${e.id}">${e.store ? `${storeEmoji(e.store)} ${esc(e.store)}` : '＋ store'}</button>`}${byStore ? `<button class="l-store" data-setstore="${e.id}" aria-label="Move to another store">⇄</button>` : ''}</span>
@@ -66,6 +68,7 @@ export function render(root) {
     <div class="row" style="margin:8px 12px 0;gap:8px"><button class="btn btn-ghost btn-sm grow" data-unitprice>⚖️ Which is cheaper?</button><button class="btn btn-ghost btn-sm grow" data-recipephoto>📖 Recipe photo</button><button class="btn btn-ghost btn-sm grow ${recalls.length ? 'recall-btn' : ''}" data-recalls>🛡️ ${recalls.length ? `${recalls.length} recall${recalls.length > 1 ? 's' : ''} to check` : 'Recalls'}</button></div>
     <div class="row" style="margin:8px 12px 0;gap:8px"><button class="btn btn-ghost btn-sm grow" data-fromcart>🛒 List from a cart</button><button class="btn btn-ghost btn-sm grow" data-fillcart>📤 Fill a pickup cart</button></div>
     <div class="row" style="margin:8px 12px 0;gap:8px"><button class="btn btn-ghost btn-sm grow" data-note>📣 Message the house</button><button class="btn btn-ghost btn-sm grow" data-lights>💡 List widget</button></div>
+    <div class="row" style="margin:8px 12px 0;gap:8px"><button class="btn btn-wood wood-mid grow" data-deals>🏷️ Deals${(n => n ? ` (${n})` : '')(forTheHouse().length)} &amp; coupons</button><button class="btn btn-ghost" data-whichstore>🧭 Which store?</button></div>
     <button class="btn btn-brass btn-block" style="margin:8px 12px 0;width:calc(100% - 24px)" data-board>🧺 Restock from pictures</button>
     <div class="addbar" data-tour="list-add"><input class="input" placeholder="Add to list… (e.g. 2 lb apples)" data-new autocomplete="off"><button class="btn btn-brass" data-addnew aria-label="Add">${icon('plus')}</button></div>
     ${checks.length ? `<div class="section-title"><h2>Time to check</h2></div><p class="small muted" style="margin:-6px 16px 8px">You asked to be reminded about these. Running low, or still good?</p><div class="stagger">${checks.map(s => `<div class="sugg" style="${tint(FOOD_BY_ID[s.foodId]?.cat)}"><span class="em" style="width:40px;height:40px;border-radius:11px;display:grid;place-items:center">${s.emoji}</span><span class="t"><b>${esc(s.name)}</b><small>${s.icon} ${esc(s.reason)}</small></span><button class="btn btn-ghost btn-sm" data-stillgood="${s.itemId}">Still good</button><button class="btn btn-sage btn-sm" data-sugg="${sugg.indexOf(s)}">Buy</button></div>`).join('')}</div>` : ''}
@@ -74,6 +77,7 @@ export function render(root) {
     ${wide('</div><div>')}<div class="notepad-top wood-dark" style="margin-top:14px"></div>
     <div class="notepad" style="margin-top:0">
       ${open.length ? `<div class="seg seg-sm list-group" style="margin:6px 16px 6px 56px;width:auto" data-listgroup><button class="${byStore ? 'on' : ''}" data-v="store">🏪 By store</button><button class="${byStore ? '' : 'on'}" data-v="aisle">🥬 By aisle</button></div>` : ''}
+      ${(s => s.sure || s.maybe ? `<button class="dl-strip" data-deals style="margin:4px 16px 6px 56px">🏷️ Deals on the list: <b>${money(s.sure)}</b> counted${s.maybe ? ` · +${money(s.maybe)} if you check them` : ''}</button>` : '')(listSavings(open.filter(e => !e.done)))}
       ${open.length ? sections.map(sec => `
         <div class="group-h list-sec" style="margin:4px 16px 2px 56px">${sec.emoji} ${esc(sec.name)} <span class="n">${sec.items.length}</span>${sec.total ? `<span class="sec-total">≈ ${money(sec.total)}</span>` : ''}</div>
         ${sec.items.map(row).join('')}`).join('') : `<div class="empty"><span class="big">📝</span>Your list is empty.<br><span class="small">Add things above, or grab suggestions below.</span></div>`}
@@ -110,7 +114,10 @@ export function render(root) {
       return toggleCheck(cb.dataset.check);
     }
     if (e.target.closest('[data-shopmode]')) return shopMode();
-    const sb = e.target.closest('[data-subs]'); if (sb) { const x = state.shopping.find(y => y.id === sb.dataset.subs); if (x) subsSheet({ foodId: x.foodId, name: x.name, entryId: x.id }); return; }
+    if (e.target.closest('[data-deals]')) return import('../ui/deals.js').then(m => m.dealsPage());
+    if (e.target.closest('[data-whichstore]')) return import('../ui/deals.js').then(m => m.planSheet());
+    const dp = e.target.closest('[data-dealpill]'); if (dp) { const x = state.shopping.find(y => y.id === dp.dataset.dealpill), d = x && dealForEntry(x); if (d) import('../ui/deals.js').then(m => m.dealSheet(d)); return; }
+    const sb =e.target.closest('[data-subs]'); if (sb) { const x = state.shopping.find(y => y.id === sb.dataset.subs); if (x) subsSheet({ foodId: x.foodId, name: x.name, entryId: x.id }); return; }
     const sgd = e.target.closest('[data-stillgood]'); if (sgd) { stillGood(sgd.dataset.stillgood); haptic(); toast('We’ll check again later', { icon: '👍' }); return; }
     const lg = e.target.closest('[data-listgroup] [data-v]'); if (lg) { haptic(); return update(s => { s.settings.listGroup = lg.dataset.v; }); }
     const ss = e.target.closest('[data-setstore]'); if (ss) return storePicker(ss.dataset.setstore);
@@ -176,7 +183,7 @@ function shopMode() {
     title: '🛒 Shopping',
     html: `<div class="shop-prog" data-prog></div><div class="shop-cash" data-cash></div><div class="chips" data-shopstores style="margin:0 0 6px"></div>
       <div class="shop-rows" data-rows></div>
-      <div class="pick-host row shop-add"><button class="btn btn-wood wood-mid" data-scan aria-label="Scan a package">📷 Scan</button><input class="input grow" data-shopnew placeholder="Add…" autocomplete="off"><button class="btn btn-brass" data-shopadd aria-label="Add">${icon('plus')}</button></div>
+      <div class="pick-host row shop-add"><button class="btn btn-wood wood-mid" data-scan aria-label="Scan a package">📷 Scan</button><button class="btn btn-ghost" data-coupons aria-label="Coupon book">🎟️</button><input class="input grow" data-shopnew placeholder="Add…" autocomplete="off"><button class="btn btn-brass" data-shopadd aria-label="Add">${icon('plus')}</button></div>
       <button class="btn btn-sage btn-block" data-shopdone>✅ Done shopping</button>`,
     onClose: () => { unsub?.(); awake(false); },
     onMount: (b, close) => {
@@ -207,7 +214,7 @@ function shopMode() {
         const late = left.filter(isLate), rest = left.filter(e => !isLate(e)).sort(walk), done = all.filter(e => e.done);
         b.querySelector('[data-prog]').innerHTML = `<b>${done.length} of ${all.length}</b> crossed off<i style="width:${all.length ? Math.round(done.length / all.length * 100) : 0}%"></i>`;
         const t = totals(all, only || ''), cap = budget(), over = cap && t.all > cap;
-        b.querySelector('[data-cash]').innerHTML = `<button data-budget class="${cap && t.cart > cap ? 'over' : over ? 'near' : ''}"><b>${money(t.cart)}</b> in the cart <small>of about ${money(t.all)}${cap ? ` · budget ${money(cap)}${over ? `, ${money(t.all - cap)} over` : `, ${money(cap - t.all)} to spare`}` : ' · set a budget'}${t.noPrice ? ` · ${t.noPrice} without a price` : ''}</small>${cap ? `<i style="width:${Math.min(100, Math.round(t.cart / cap * 100))}%"></i>` : ''}</button>${only && learned(only) ? `<button class="shop-learn" data-forget>🧭 In your usual order at ${esc(only)}</button>` : ''}`;
+        b.querySelector('[data-cash]').innerHTML = `<button data-budget class="${cap && t.cart > cap ? 'over' : over ? 'near' : ''}"><b>${money(t.cart)}</b> in the cart <small>of about ${money(t.all)}${cap ? ` · budget ${money(cap)}${over ? `, ${money(t.all - cap)} over` : `, ${money(cap - t.all)} to spare`}` : ' · set a budget'}${t.noPrice ? ` · ${t.noPrice} without a price` : ''}${(s => s.sure || s.maybe ? ` · 🏷️ saving ${money(s.sure)}${s.maybe ? ` (+${money(s.maybe)} to check)` : ''}` : '')(listSavings(all))}</small>${cap ? `<i style="width:${Math.min(100, Math.round(t.cart / cap * 100))}%"></i>` : ''}</button>${only && learned(only) ? `<button class="shop-learn" data-forget>🧭 In your usual order at ${esc(only)}</button>` : ''}`;
         b.querySelector('[data-budget]').onclick = () => budgetSheet(draw);
         b.querySelector('[data-forget]')?.addEventListener('click', async () => { if (await confirmBox(`Forget the order learned for ${only}? It starts over from the aisles.`, { ok: 'Forget' })) { forgetWalk(only); draw(); } });
         let at = null; const head = e => { const s = storeName(e.store); if (names.length < 2 || s === at) return ''; at = s; return `<div class="shop-store">${s ? `${storeEmoji(s)} ${esc(s)}` : 'Anywhere'}</div>`; };
@@ -220,6 +227,7 @@ function shopMode() {
         const t = e.target.closest('[data-tap]'); if (t) toggleCheck(t.dataset.tap);
       };
       b.querySelector('[data-scan]').onclick = () => scanToCross({ list: () => state.shopping, at: () => only || '', cross: id => { const x = state.shopping.find(y => y.id === id); if (x && !x.done) toggleCheck(id); } });
+      b.querySelector('[data-coupons]').onclick = () => import('../ui/deals.js').then(m => m.dealsPage('book'));
       const inp = b.querySelector('[data-shopnew]');
       const add = picked => {
         const v = (picked?.name || inp.value).trim(); if (!v) return;

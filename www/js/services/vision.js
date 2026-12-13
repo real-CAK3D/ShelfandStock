@@ -71,6 +71,12 @@ window.__nativeCodeDone = (id, ok, b64) => {
 const nativeCall = (fn, ...args) => new Promise(res => { const id = ++codeSeq; codeWaiting.set(id, res); try { window.LarderNative[fn](id, ...args); } catch { codeWaiting.delete(id); res(null); } });
 export const hasNativeScanner = () => !!window.LarderNative?.scanCode;
 export const nativeScan = () => nativeCall('scanCode'); // the barcode, or null if they backed out
+// any barcode or QR code (coupons, store cards): { code, format } or null. Older app builds only read product barcodes.
+export async function scanAnyCode() {
+  if (window.LarderNative?.scanAny) { const v = await nativeCall('scanAny'); if (!v) return null; const i = v.indexOf('|'); return i > 0 ? { format: v.slice(0, i), code: v.slice(i + 1) } : { format: 'OTHER', code: v }; }
+  if (window.LarderNative?.scanCode) { const v = await nativeScan(); return v ? { format: /^\d{12}$/.test(v) ? 'UPC_A' : /^\d{13}$/.test(v) ? 'EAN_13' : 'OTHER', code: v } : null; }
+  return null;
+}
 
 // quick: the two most likely versions of the photo; thorough: every size, rotation and contrast
 const QUICK = [[1600, 0, 'grayscale(1) contrast(1.4)'], [1600, 0, 'none']];

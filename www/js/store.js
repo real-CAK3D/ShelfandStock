@@ -8,8 +8,8 @@ import { iso } from './data/holidays.js';
 
 const KEY = 'shelfstock.state';
 const OLD_KEY = 'larder.state'; // before the rename to Shelf & Stock
-const VERSION = 19;
-export const APP_VERSION = '1.29.1'; // shown in Settings; android/app/build.gradle's versionName matches it
+const VERSION = 20;
+export const APP_VERSION = '1.30.0'; // shown in Settings; android/app/build.gradle's versionName matches it
 
 // Who is signed in on this phone (see services/people.js); read directly to avoid an import cycle.
 export const who = () => { try { return localStorage.getItem('shelfstock.session'); } catch { return null; } };
@@ -26,12 +26,14 @@ function blank() {
   return {
     v: VERSION,
     zones: structuredClone(DEFAULT_ZONES),
-    items: [], shopping: [], events: [], recipes: [], favorites: [], history: [], members: [], trips: [], stores: [], prices: [], barcodes: [], boxes: shedBoxes(), approvals: [], subs: [], pace: [], walks: [], pets: [structuredClone(PET_DEFAULT)],
+    items: [], shopping: [], events: [], recipes: [], favorites: [], history: [], members: [], trips: [], stores: [], prices: [], barcodes: [], boxes: shedBoxes(), approvals: [], subs: [], pace: [], walks: [], dealChecks: [], coupons: [], savings: [], pets: [structuredClone(PET_DEFAULT)],
     settings: { onboarded: false, household: 2, tourDone: false, wood: 'walnut', cabinets: 'painted', season: 'auto', stapleIds: ['salt', 'black-pepper', 'vegetable-oil', 'olive-oil'], expiryWarnDays: 3, haptics: true },
   };
 }
 
 const MIGRATIONS = {
+  // v19 → v20: deals checked in the store, the coupon book, and what was saved
+  20: s => { s.dealChecks ||= []; s.coupons ||= []; s.savings ||= []; },
   // v18 → v19: each store's layout, learned from shopping trips
   19: s => { s.walks ||= []; },
   // v17 → v18: how fast each food goes, and the weeks the house skips it
@@ -172,6 +174,11 @@ export function sanitize(s) {
     id: String(p.id).slice(0, 80), name: String(p.name ?? '').slice(0, 60), unit: String(p.unit ?? '').slice(0, 20), days: Number(p.days) > 0 ? Math.min(3650, Math.round(Number(p.days) * 10) / 10) : null,
     pauses: (Array.isArray(p.pauses) ? p.pauses : []).filter(x => day(x?.from)).slice(-40).map(x => ({ id: String(x.id ?? '').slice(0, 24), from: day(x.from), to: day(x.to), why: String(x.why ?? '').slice(0, 60) })),
   }));
+  // coupons and deal checks: text, numbers, dates, photo ids and https links only
+  const txt = (v, n) => String(v ?? '').slice(0, n), num = v => Number.isFinite(Number(v)) ? Number(v) : 0, dd = v => /^\d{4}-\d\d-\d\d$/.test(v || '') ? v : null;
+  if (s.coupons) s.coupons = (Array.isArray(s.coupons) ? s.coupons : []).filter(c => c?.id).slice(-400).map(c => ({ ...c, id: txt(c.id, 30), store: txt(c.store, 50), item: txt(c.item, 160), valueLabel: txt(c.valueLabel, 60), amount: num(c.amount), minQty: Math.max(1, num(c.minQty) || 1), code: txt(c.code, 120).replace(/[<>\x22'`]/g, ''), format: txt(c.format, 20), photo: photoId(c.photo), endDate: dd(c.endDate), note: txt(c.note, 300), sourceUrl: /^https:\/\/[^\s\x22'<>`]+$/i.test(c.sourceUrl || '') ? txt(c.sourceUrl, 400) : '', kind: ['coupon', 'loyalty', 'rebate'].includes(c.kind) ? c.kind : 'coupon', dealId: c.dealId ? txt(c.dealId, 80) : null, uses: (Array.isArray(c.uses) ? c.uses : []).slice(-50).map(u => ({ ts: num(u.ts), by: txt(u.by, 30), amount: num(u.amount) })), gone: !!c.gone }));
+  if (s.dealChecks) s.dealChecks = (Array.isArray(s.dealChecks) ? s.dealChecks : []).filter(c => c?.id).slice(-300).map(c => ({ ...c, id: txt(c.id, 80), store: txt(c.store, 50), item: txt(c.item, 160), note: txt(c.note, 300), photo: photoId(c.photo), endDate: dd(c.endDate), until: dd(c.until), price: num(c.price) || null, wasPrice: num(c.wasPrice) || null, amount: num(c.amount) || null, minQty: num(c.minQty) || null, ts: num(c.ts) }));
+  if (s.savings) s.savings = (Array.isArray(s.savings) ? s.savings : []).filter(r => r?.id).slice(-2000).map(r => ({ ...r, id: txt(r.id, 30), store: txt(r.store, 50), what: txt(r.what, 160), amount: num(r.amount), ts: num(r.ts) }));
   for (const b of s.boxes || []) { b.code = String(b.code ?? '').slice(0, 12); b.color = b.color ? cleanColor(b.color) : null; b.photo = photoId(b.photo); b.inside = photoId(b.inside); }
   return s;
 }
@@ -247,7 +254,7 @@ export function update(fn, why = '') {
 // ---------- undo ----------
 // What each change did to each record. Undoing puts back only the records it touched, and only where nobody
 // has changed them since, so it never tramples what someone else did meanwhile. Kept until the app closes.
-const UNDO_KEYS = ['items', 'shopping', 'events', 'recipes', 'pace', 'pets', 'trips', 'subs', 'stores', 'boxes'];
+const UNDO_KEYS = ['items', 'shopping', 'events', 'recipes', 'pace', 'pets', 'trips', 'subs', 'stores', 'boxes', 'coupons', 'dealChecks'];
 const QUIET = new Set(['sync', 'prefs', 'undo', 'tour', 'photos', 'boot', 'live', 'seed', 'onboard', 'seen', 'walk', 'price']); // not things a person did to the house
 const recKey = h => `${h.ts}|${h.type}|${h.name}|${h.by}`;
 const shot = () => ({ rec: Object.fromEntries(UNDO_KEYS.map(k => [k, new Map((state[k] || []).map(x => [x.id, JSON.stringify(x)]))])), fav: JSON.stringify(state.favorites || []), zones: JSON.stringify(state.zones), hist: new Set((state.history || []).map(recKey)) });
