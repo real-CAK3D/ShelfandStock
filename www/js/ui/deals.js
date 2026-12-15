@@ -17,13 +17,13 @@ async function takePhoto() { const f = await photoPick(); if (!f) return null; c
 
 // ---------- a deal card ----------
 export function dealCard(d, { why = '', item = null, compact = false } = {}) {
-  const t = D.trust(d), p = D.priceOf(d), [kind, kEm] = D.KIND(d), end = D.endsIn(d), [tEm, tTxt] = D.TRUST[t], c = D.checkOf(d.id), not = D.whyNot(d);
-  const img = item ? pic(item, 'dl-pic') : `<span class="dl-pic dl-em">${CAT_EMOJI[d.category] || '🏷️'}</span>`;
+  const t = D.trust(d), p = D.priceOf(d), [kind, kEm] = D.KIND(d), end = D.endsIn(d), [tEm, tTxt] = D.TRUST[t], c = D.checkOf(d.id), not = t === 'check' && p.known ? '' : D.whyNot(d); // the badge already says it needs a check
+  const img = item ? pic(item, 'dl-pic') : `<span class="dl-pic dl-em">${D.dealEmoji(d) || CAT_EMOJI[d.category] || '🏷️'}</span>`;
   return `<div class="dl-card t-${t}" data-deal="${attr(d.id)}">
     <div class="dl-top">${img}<div class="dl-what"><b>${esc(d.item)}</b><small>${esc(d.store)} · ${kEm} ${esc(kind)}${d.channel === 'online' ? ' · online only' : d.channel === 'in-person' ? ' · in store only' : ''}</small>${why ? `<small class="dl-why">⭐ ${esc(why)}</small>` : ''}</div></div>
     <div class="dl-money">${p.now != null && p.was ? `<span class="dl-now">${money(p.now)}</span><s>${money(p.was)}</s>` : `<span class="dl-now dl-lbl">${esc(d.valueLabel)}</span>`}
       ${p.each ? `<span class="dl-off">−${money(p.each)}${p.pct ? ` (${p.pct}%)` : ''}${p.min > 1 ? ` each when you buy ${p.min}` : ''}</span>` : ''}${p.unit ? `<span class="dl-unit">${money(p.unit.per)}/${p.unit.of}</span>` : ''}</div>
-    <div class="dl-meta"><span class="pill dl-t">${tEm} ${esc(tTxt)}${t === 'mine' && c ? ` · ${esc(firstName(c.by))}` : ''}</span><span class="pill ${end != null && end <= 2 ? 'bad' : ''}">⏳ ${endText(end)}</span><span class="pill">🕒 checked ${ago(D.lastChecked(d))}</span></div>
+    <div class="dl-meta"><span class="pill dl-t">${tEm} ${esc(tTxt)}${t === 'mine' && c ? ` · ${esc(firstName(c.by))}` : ''}</span><span class="pill ${end != null && end <= 2 ? 'bad' : ''}">⏳ ${endText(end)}</span></div>
     ${!compact && not ? `<p class="dl-not">${esc(not)}</p>` : ''}
     ${compact ? '' : `<div class="dl-act">${t !== 'expired' ? `<button class="btn btn-sm ${t === 'check' ? 'btn-brass' : 'btn-ghost'}" data-dconfirm="${attr(d.id)}">${t === 'mine' ? '✏️ Re-check' : '✅ Confirm it'}</button><button class="btn btn-sm btn-sage" data-dlist="${attr(d.id)}">＋ List</button><button class="btn btn-sm btn-ghost" data-dbook="${attr(d.id)}">🎟️ Save</button>` : ''}${d.sourceUrl ? `<a class="btn btn-sm btn-ghost" href="${attr(d.sourceUrl)}" target="_blank" rel="noopener">Source ↗</a>` : ''}</div>`}
   </div>`;
@@ -54,9 +54,13 @@ export function dealsPage(start = 'us') {
     html: `<div class="seg seg-sm dl-tabs" data-tabs>${[['us', '⭐ For us'], ['sales', '🛒 Sales'], ['all', '🏷️ Offers'], ['book', '🎟️ Coupons'], ['saved', '💰 Saved']].map(([k, n]) => `<button data-t="${k}">${n}</button>`).join('')}</div><div class="dl-body" data-body></div>`,
     onMount: (b, close) => {
       const body = $('[data-body]', b);
+      let was = '';
       const draw = () => {
+        const side = $$('.chips', body).map(c => c.scrollLeft), now = [tab, storeOnly, saleCat, q].join('|');
         $$('[data-t]', b).forEach(x => x.classList.toggle('on', x.dataset.t === tab));
         body.innerHTML = tab === 'book' ? bookHTML() : tab === 'saved' ? savedHTML() : tab === 'sales' ? salesHTML() : dealsHTML();
+        $$('.chips', body).forEach((c, i) => { c.scrollLeft = side[i] || 0; });
+        if (was && now !== was) b.scrollTop = 0; was = now;
         const s = $('[data-q]', body); if (s) { s.value = q; s.oninput = () => { q = s.value; const p = s.selectionStart; draw(); const n = $('[data-q]', body); n.focus(); n.setSelectionRange(p, p); }; }
       };
       $('[data-tabs]', b).onclick = e => { const t = e.target.closest('[data-t]'); if (t) { tab = t.dataset.t; storeOnly = ''; q = ''; saleMax = 40; haptic(); draw(); } };
@@ -113,15 +117,14 @@ function salesHTML() {
   if (saleCat && !cats.some(c => c[0] === saleCat)) saleCat = '';
   const list = inStore.filter(x => (!saleCat || x.cat === saleCat) && (!ql || ql.split(/\s+/).every(w => `${x.item} ${x.store}`.toLowerCase().includes(w))))
     .sort((a, b) => (h.get(b.id)?.rank || 0) - (h.get(a.id)?.rank || 0) || !!b.own - !!a.own || SALE_CATS.findIndex(c => c[0] === a.cat) - SALE_CATS.findIndex(c => c[0] === b.cat));
-  return `<div class="dl-head"><span>${all.length} sales near Lewiston · updated ${ago(Date.parse(D.salesAt()))}</span><button class="link" data-srefresh>🔄 Check now</button></div>
-    <p class="small muted dl-intro">Everything on sale, even things you don’t usually buy. Yours come first.</p>
-    <button class="btn btn-ghost btn-block" data-addsale style="margin-bottom:8px">＋ Add a sale I saw</button>
-    <input class="input" data-q placeholder="Search sales… (rib roast)" style="margin-bottom:8px">
-    <div class="chips" style="margin:0 0 6px"><button class="chip ${!storeOnly ? 'on' : ''}" data-so="">All stores</button>${stores.map(s => `<button class="chip ${storeOnly === s ? 'on' : ''}" data-so="${attr(s)}">${esc(s)} <span class="n">${all.filter(x => x.store === s).length}</span></button>`).join('')}</div>
-    <div class="chips" style="margin:0 0 8px"><button class="chip ${!saleCat ? 'on' : ''}" data-sc="">Everything</button>${cats.map(([c, e, n]) => `<button class="chip ${saleCat === c ? 'on' : ''}" data-sc="${c}">${e} ${esc(n)}</button>`).join('')}</div>
-    ${!storeOnly || storeOnly === 'Hannaford' ? `<p class="dl-tip">Hannaford doesn’t let apps read its ad. <a href="https://www.hannaford.com/savings" target="_blank" rel="noopener">Open Hannaford’s savings ↗</a> and add the good ones here, so the whole house sees them.</p>` : ''}
-    ${list.slice(0, saleMax).map(saleCard).join('') || `<div class="empty"><span class="big">🛒</span>${all.length ? 'No sales match that.' : 'No sales yet. Tap Check now.'}</div>`}
-    ${list.length > saleMax ? `<button class="btn btn-ghost btn-block" data-more>Show more (${list.length - saleMax})</button>` : ''}`;
+  const yours = all.filter(x => h.has(x.id)).length;
+  return `<div class="dl-find"><input class="input" data-q placeholder="Search sales, like rib roast"><button class="btn btn-brass" data-addsale>＋ Add one</button></div>
+    <div class="chips"><button class="chip ${!storeOnly ? 'on' : ''}" data-so="">All stores</button>${stores.map(s => `<button class="chip ${storeOnly === s ? 'on' : ''}" data-so="${attr(s)}">${esc(s)} <span class="n">${all.filter(x => x.store === s).length}</span></button>`).join('')}</div>
+    <div class="chips"><button class="chip ${!saleCat ? 'on' : ''}" data-sc="">Everything</button>${cats.map(([c, e, n]) => `<button class="chip ${saleCat === c ? 'on' : ''}" data-sc="${c}">${e} ${esc(n)}</button>`).join('')}</div>
+    <div class="dl-head"><span><b>${list.length}</b> on sale${!storeOnly && !saleCat && !ql && yours ? `, <b>${yours}</b> for you first` : ''}<br>Updated ${ago(Date.parse(D.salesAt()))}</span><button class="btn btn-sm btn-ghost" data-srefresh>🔄 Check now</button></div>
+    ${storeOnly === 'Hannaford' ? `<p class="dl-tip">Hannaford doesn’t let apps read its ad. <a href="https://www.hannaford.com/savings" target="_blank" rel="noopener">Open Hannaford’s savings ↗</a>, then tap “＋ Add one” for the good ones so the whole house sees them.</p>` : ''}
+    <div class="dl-cards">${list.slice(0, saleMax).map(saleCard).join('')}</div>${list.length ? '' : `<div class="empty"><span class="big">🛒</span>${all.length ? 'No sales match that.' : 'No sales yet. Tap Check now.'}</div>`}
+    ${list.length > saleMax ? `<button class="btn btn-brass btn-block" data-more>Show more (${list.length - saleMax} left)</button>` : list.length ? '<p class="dl-end">That’s all of them</p>' : ''}`;
 }
 export function saleSheet(x) { openSheet({ title: '🛒 On sale', html: saleCard(x), onMount: (b, close) => { $('[data-slist]', b).onclick = () => { D.saleToList(x); haptic(); toast('On the list', { icon: '🛒' }); close(); }; $('[data-sdel]', b)?.addEventListener('click', () => { D.unconfirm(x.id); close(); }); } }); }
 function addSaleSheet(after) {
@@ -149,19 +152,19 @@ function addSaleSheet(after) {
 
 function dealsHTML() {
   const f = D.dealFeed(), ch = f.changes || {}, recent = ch.at && Date.now() - Date.parse(ch.at) < 3 * 864e5;
-  const head = `<div class="dl-head"><span>${f.deals.length} offers · updated ${ago(Date.parse(f.fetchedAt))}${recent && (ch.added?.length || ch.gone?.length || ch.changed?.length) ? ` · <b>${ch.added?.length || 0} new, ${ch.gone?.length || 0} gone, ${ch.changed?.length || 0} changed</b>` : ''}</span><button class="link" data-refresh>🔄 Check now</button></div>
+  const head = `<div class="dl-head"><span>${f.deals.length} offers · updated ${ago(Date.parse(f.fetchedAt))}${recent && (ch.added?.length || ch.gone?.length || ch.changed?.length) ? ` · <b>${ch.added?.length || 0} new, ${ch.gone?.length || 0} gone, ${ch.changed?.length || 0} changed</b>` : ''}</span><button class="btn btn-sm btn-ghost" data-refresh>🔄 Check now</button></div>
     <div class="row" style="gap:8px;margin:0 0 10px"><button class="btn btn-ghost btn-sm grow" data-stores>📍 Lewiston stores</button><button class="btn btn-ghost btn-sm grow" data-plan>🧭 Which store?</button><button class="btn btn-ghost btn-sm grow" data-policies>📜 Rules</button></div>`;
   if (!f.deals.length) return head + `<div class="empty"><span class="big">🏷️</span>No offers yet.<br><span class="small">nukebox brings them over from the Lewiston Savings Ledger every few hours. Tap Check now.</span></div>`;
   const ls = D.listSavings();
   const sav = `<div class="dl-totals"><div><small>Counts now</small><b>${money(ls.sure)}</b></div><div><small>If you check the rest</small><b class="muted">+${money(ls.maybe)}</b></div><small class="dl-note">On your list. Leads only count once the Ledger or someone here has checked them.</small></div>`;
   if (tab === 'us') {
     const recs = D.forTheHouse();
-    return head + sav + (recs.length ? `<p class="small muted dl-intro">Deals on things your house uses, best first.</p>${recs.map(r => dealCard(r.d, { why: r.why, item: r.item })).join('')}` : `<div class="empty"><span class="big">🔍</span>Nothing on sale matches your kitchen right now.<br><span class="small">See Sales for everything on sale this week.</span></div>`);
+    return head + sav + (recs.length ? `<p class="small muted dl-intro">Deals on things your house uses, best first.</p><div class="dl-cards">${recs.map(r => dealCard(r.d, { why: r.why, item: r.item })).join('')}</div><p class="dl-end">That’s all of them</p>` : `<div class="empty"><span class="big">🔍</span>Nothing on sale matches your kitchen right now.<br><span class="small">See Sales for everything on sale this week.</span></div>`);
   }
   const stores = [...new Set(f.deals.map(d => d.store))].sort();
   const ql = q.trim().toLowerCase(), order = { mine: 0, verified: 1, check: 2, expired: 3 };
   const list = f.deals.filter(d => (!storeOnly || d.store === storeOnly) && (!ql || `${d.item} ${d.store} ${d.category}`.toLowerCase().includes(ql))).sort((a, b) => order[D.trust(a)] - order[D.trust(b)] || (D.priceOf(b).each - D.priceOf(a).each));
-  return head + `<input class="input" data-q placeholder="Search deals…" style="margin-bottom:8px"><div class="chips" style="margin:0 0 8px"><button class="chip ${!storeOnly ? 'on' : ''}" data-so="">All stores</button>${stores.map(s => `<button class="chip ${storeOnly === s ? 'on' : ''}" data-so="${attr(s)}">${esc(s)} <span class="n">${f.deals.filter(d => d.store === s && !D.isExpired(d)).length}</span></button>`).join('')}</div>` + list.map(d => dealCard(d, { item: D.forTheHouse().find(r => r.d.id === d.id)?.item })).join('');
+  return head + `<input class="input" data-q placeholder="Search deals…" style="margin-bottom:8px"><div class="chips" style="margin:0 0 8px"><button class="chip ${!storeOnly ? 'on' : ''}" data-so="">All stores</button>${stores.map(s => `<button class="chip ${storeOnly === s ? 'on' : ''}" data-so="${attr(s)}">${esc(s)} <span class="n">${f.deals.filter(d => d.store === s && !D.isExpired(d)).length}</span></button>`).join('')}</div>` + `<div class="dl-cards">${(hs => list.map(d => dealCard(d, { item: hs.find(r => r.d.id === d.id)?.item })).join(''))(D.forTheHouse())}</div><p class="dl-end">That’s all of them</p>`;
 }
 
 // ---------- confirming a deal in the store ----------

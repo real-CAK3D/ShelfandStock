@@ -21,7 +21,15 @@ import { recipeEditor } from './recipes.js';
 import { entryPic, listSheet, restockBoard } from '../ui/listadd.js';
 import { totals, unitPrice, budget, noteCross, finishWalk, walkSort, learned, forgetWalk } from '../services/trip.js';
 import { scanToCross, priceSheet, budgetSheet } from '../ui/shopscan.js';
-import { dealForEntry, listSavings, savingsFor, priceOf, trust, forTheHouse, saleForEntry, saleById } from '../services/deals.js';
+import { dealForEntry, listSavings, savingsFor, priceOf, trust, forTheHouse, saleForEntry, saleById, storeSales, saleHits } from '../services/deals.js';
+
+// the way in to this week's sales and the deals, with pictures of the ones for this house
+function saleBanner() {
+  const all = storeSales(), h = saleHits(), mine = all.filter(x => h.has(x.id)).sort((x, y) => h.get(y.id).rank - h.get(x.id).rank), seen = new Set();
+  const pics = [...mine, ...all].filter(x => x.img && !seen.has(x.cat) && seen.add(x.cat)).slice(0, 3), n = forTheHouse().length;
+  return `<button class="sale-banner" data-sales><span class="sb-t"><b>On sale this week</b><span>${all.length ? `${all.length} sales nearby${mine.length ? `, ${mine.length} on things you use` : ''}` : 'See what’s on sale nearby'}</span></span><span class="sb-p">${pics.map(x => `<img src="${attr(x.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`).join('')}</span></button>
+    <div class="row" style="margin:8px 12px 0;gap:8px"><button class="btn btn-ghost grow" data-deals>🎟️ Deals &amp; coupons${n ? ` (${n})` : ''}</button><button class="btn btn-ghost grow" data-whichstore>🧭 Which store?</button></div>`;
+}
 
 const ORDER = CATEGORIES.map(c => c.id);
 let morePerish = false, moreRestock = false; // the suggestion lists start short
@@ -65,10 +73,10 @@ export function render(root) {
     <div data-live>${liveStripHTML()}</div>
     ${wide('<div class="fo-two fo-list"><div>')}<div class="row" style="margin:12px 12px 0;gap:8px">${mineTrip ? '' : `<button class="btn btn-wood wood-mid grow" data-trip-new>🚗 I'm going to the store</button>`}<button class="btn btn-ghost ${mineTrip ? 'grow' : ''}" data-receipt>🧾 Add receipt</button></div>
     <button class="btn btn-sage btn-block" style="margin:8px 12px 0;width:calc(100% - 24px)" data-shopmode>🛒 ${isShopping() ? 'Back to my shopping list' : 'Start shopping (full screen)'}</button>
+    ${saleBanner()}
     <div class="row" style="margin:8px 12px 0;gap:8px"><button class="btn btn-ghost btn-sm grow" data-unitprice>⚖️ Which is cheaper?</button><button class="btn btn-ghost btn-sm grow" data-recipephoto>📖 Recipe photo</button><button class="btn btn-ghost btn-sm grow ${recalls.length ? 'recall-btn' : ''}" data-recalls>🛡️ ${recalls.length ? `${recalls.length} recall${recalls.length > 1 ? 's' : ''} to check` : 'Recalls'}</button></div>
     <div class="row" style="margin:8px 12px 0;gap:8px"><button class="btn btn-ghost btn-sm grow" data-fromcart>🛒 List from a cart</button><button class="btn btn-ghost btn-sm grow" data-fillcart>📤 Fill a pickup cart</button></div>
     <div class="row" style="margin:8px 12px 0;gap:8px"><button class="btn btn-ghost btn-sm grow" data-note>📣 Message the house</button><button class="btn btn-ghost btn-sm grow" data-lights>💡 List widget</button></div>
-    <div class="row" style="margin:8px 12px 0;gap:8px;flex-wrap:wrap"><button class="btn btn-wood wood-mid" style="flex:1 1 auto" data-deals>🏷️ Deals${(n => n ? ` (${n})` : '')(forTheHouse().length)}</button><button class="btn btn-ghost" style="flex:1 1 auto" data-sales>🛒 On sale</button><button class="btn btn-ghost" style="flex:1 1 auto" data-whichstore>🧭 Which store?</button></div>
     <button class="btn btn-brass btn-block" style="margin:8px 12px 0;width:calc(100% - 24px)" data-board>🧺 Restock from pictures</button>
     <div class="addbar" data-tour="list-add"><input class="input" placeholder="Add to list… (e.g. 2 lb apples)" data-new autocomplete="off"><button class="btn btn-brass" data-addnew aria-label="Add">${icon('plus')}</button></div>
     ${checks.length ? `<div class="section-title"><h2>Time to check</h2></div><p class="small muted" style="margin:-6px 16px 8px">You asked to be reminded about these. Running low, or still good?</p><div class="stagger">${checks.map(s => `<div class="sugg" style="${tint(FOOD_BY_ID[s.foodId]?.cat)}"><span class="em" style="width:40px;height:40px;border-radius:11px;display:grid;place-items:center">${s.emoji}</span><span class="t"><b>${esc(s.name)}</b><small>${s.icon} ${esc(s.reason)}</small></span><button class="btn btn-ghost btn-sm" data-stillgood="${s.itemId}">Still good</button><button class="btn btn-sage btn-sm" data-sugg="${sugg.indexOf(s)}">Buy</button></div>`).join('')}</div>` : ''}

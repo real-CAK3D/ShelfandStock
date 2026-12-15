@@ -1349,4 +1349,66 @@ html.fold-open .fo-recipe h3 { margin: 14px 0 8px !important; }
 .sl-pic { background: #fff; object-fit: contain; }
 .sl-foot { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
 .sl-foot .pill { margin-right: auto; }
-.dl-tabs button { white-space: nowrap; padding-left: 2px; padding-right: 2px; font-size: 12px; gap: 3px; }
+
+/* ---------- deals, sales and coupons: readable and scrollable (1.31.1) ----------
+   .shop-full locks its body because shopping mode scrolls a list inside it; these pages scroll the body itself. */
+.sheet.shop-full.deals-full .sheet-body, .sheet.shop-full.cp-full .sheet-body { display: block; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+:root { --deal-green: #3d6420; --deal-red: #a5301a; --deal-card: #fffdf9; --deal-line: #cdb48c; }
+[data-wood="ebony"] { --deal-green: #a9cf85; --deal-red: #ff9d84; --deal-card: #3a2f26; --deal-line: #6b5744; }
+.deals-full .dl-tabs { position: sticky; top: -4px; z-index: 5; margin: 0 -6px 12px; box-shadow: 0 6px 12px -8px rgba(45, 26, 12, .45); }
+.deals-full .dl-tabs button { height: 44px; padding: 0 2px; font-size: 14px; font-weight: 700; white-space: nowrap; color: var(--ink); }
+.deals-full .dl-tabs button.on { background: var(--wood-dark); color: #fff6e6; }
+.dl-find { display: flex; gap: 8px; margin-bottom: 10px; }
+.dl-find .input { flex: 1; min-width: 0; height: 48px; font-size: 16px; }
+.dl-find .btn { height: 48px; flex: 0 0 auto; }
+.deals-full .chips { margin: 0 -18px 8px !important; padding: 2px 18px 4px; scroll-padding: 0 18px; }
+.deals-full .chip { height: 42px; padding: 0 15px; border-radius: 21px; font-size: 15px; color: var(--ink); border-color: var(--deal-line); }
+.deals-full .chip.on { color: #fff6e6; }
+.deals-full .chip .n { font-size: 13px; opacity: 1; }
+.deals-full .dl-head { font-size: 15px; line-height: 1.4; color: var(--ink); margin: 4px 0 10px; }
+.deals-full .dl-head .btn { flex: 0 0 auto; height: 40px; font-size: 14px; }
+.deals-full .dl-intro { font-size: 15px; color: var(--ink-2); }
+.dl-card { background: var(--deal-card); border: 1.5px solid var(--deal-line); border-left-width: 7px; padding: 14px; margin-bottom: 14px; box-shadow: 0 3px 10px rgba(45, 26, 12, .14); }
+.dl-top { gap: 14px; align-items: center; }
+.dl-pic { width: 84px; height: 84px; border-radius: 12px; }
+span.dl-pic, .dl-em { display: grid; place-items: center; font-size: 42px; line-height: 1; }
+.dl-what { gap: 3px; }
+.dl-what b { font-size: 18px; line-height: 1.25; color: var(--ink); }
+.dl-what small { font-size: 15px; color: var(--ink-2); }
+.dl-what small.dl-why { color: var(--deal-green) !important; font-weight: 700; }
+.dl-money { gap: 4px 12px; margin: 10px 0 8px; }
+.dl-now { font-size: 32px; line-height: 1.1; color: var(--deal-red); }
+.dl-now.dl-lbl { font-size: 23px; }
+.dl-money s { font-size: 18px; color: var(--ink-2); }
+.dl-off { font-size: 16px; color: var(--deal-green); }
+.dl-unit { font-size: 15px; }
+.dl-card > small.muted { display: block; font-size: 15px; line-height: 1.35; color: var(--ink-2); }
+.dl-meta { gap: 6px; }
+.dl-card .pill { font-size: 14px; padding: 5px 11px; color: var(--ink); background: var(--paper-2); }
+.dl-card .pill.bad { background: var(--tomato-2); color: var(--deal-red); }
+.dl-not, .dl-tip { font-size: 15px; color: var(--ink); padding: 10px 12px; }
+.dl-tip a { color: inherit; font-weight: 700; }
+.dl-act { gap: 8px; margin-top: 12px; }
+.dl-act .btn, .sl-foot .btn { height: 46px; font-size: 15px; }
+.sl-foot { margin-top: 12px; }
+.sl-foot .btn-sage, .dl-act .btn-sage { background: #4f7430; color: #fff; }
+.dl-totals small { font-size: 14px; color: var(--ink); }
+.dl-totals b, .dl-totals b.muted { font-size: 26px; color: var(--ink); }
+.dl-totals .dl-note { color: var(--ink-2) !important; }
+.dl-end { text-align: center; color: var(--ink-2); font-size: 15px; margin: 6px 0 10px; }
+.dl-strip { font-size: 15px; color: var(--ink); padding: 10px 12px; }
+.l-sub.dl-pill, .l-sub.dl-pill.t-check { font-size: 14px; color: var(--deal-green); font-weight: 700; }
+.deals-full .irow .t b { font-size: 16px; } .deals-full .irow .t small { font-size: 14px; color: var(--ink-2); }
+.deals-full .small, .sv-bar { font-size: 15px; } .deals-full p.muted { color: var(--ink-2); }
+.cp-go { font-size: 15px; color: var(--deal-green); }
+.cp-full .sheet-head h2 { color: #111; } .cp-card small { font-size: 15px; }
+.st-card { background: var(--deal-card); border-color: var(--deal-line); padding: 14px; margin-bottom: 12px; gap: 5px; }
+.st-card b { font-size: 18px; } .st-card small { font-size: 15px; } .st-open { color: var(--deal-green) !important; } .st-shut { color: var(--deal-red) !important; } .st-star { font-size: 30px; min-width: 44px; min-height: 44px; }
+.pl-say { font-size: 18px; } .pl-split, .pl-row { font-size: 15px; } .pl-row { background: var(--deal-card); border-color: var(--deal-line); } .pl-row small { font-size: 14px; color: var(--ink-2); }
+.sale-banner { display: flex; align-items: center; gap: 12px; width: calc(100% - 24px); min-height: 84px; margin: 8px 12px 0; padding: 10px 12px 10px 16px; border-radius: 16px; text-align: left; background: #9c2f1a; color: #fff; box-shadow: var(--shadow); }
+.sb-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; font-size: 15px; line-height: 1.3; }
+.sb-t b { font: 700 21px/1.15 Fraunces, Georgia, serif; }
+.sb-p { display: flex; gap: 6px; flex: 0 0 auto; }
+.sb-p img { width: 54px; height: 54px; border-radius: 10px; background: #fff; object-fit: contain; }
+@media (max-width: 385px) { .sb-p img:nth-child(3) { display: none; } .deals-full .dl-tabs button { font-size: 12.5px; } }
+html.fold-open .deals-full .dl-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; align-items: start; }

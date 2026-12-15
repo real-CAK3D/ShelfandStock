@@ -152,6 +152,7 @@ const words = s => { const k = String(s || ''); let w = wordCache.get(k); if (!w
 const split = s => String(s || '').toLowerCase().replace(/['’]s\b/g, '').replace(/[^a-z ]+/g, ' ').split(/\s+/).filter(w => w.length > 2 && !STOP.has(w)).map(w => w.replace(/(ies)$/, 'y').replace(/s$/, ''));
 const dealFoodCache = new Map();
 const dealFood = d => { if (!dealFoodCache.has(d.id)) dealFoodCache.set(d.id, matchFood(String(d.item).split(/—|-|,/)[0])?.id || null); return dealFoodCache.get(d.id); };
+export const dealEmoji = d => matchFood(String(d.item).split(/—|-|,/)[0])?.emoji || '';
 // how well a thing (item, list line) fits a deal: 0 = not at all
 // The same food (strawberries = strawberries), or the thing's own name words in the deal ("Wheat Chex" in "Wheat Chex
 // Family Size"). A shared brand or one loose word ("lime" in "Mayonesa with Lime") isn't enough on its own.
