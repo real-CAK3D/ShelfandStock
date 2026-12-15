@@ -1344,3 +1344,9 @@ html.fold-open .fo-recipe h3 { margin: 14px 0 8px !important; }
 .pl-row.best { border-color: var(--sage); box-shadow: 0 0 0 2px var(--sage-2); }
 .pl-row small { grid-column: 1 / -1; color: var(--ink-3); }
 .pl-all { grid-column: 2; grid-row: 1; font: 700 18px Fraunces, Georgia, serif; }
+/* store sales (1.31.0) */
+.sl-card { border-left-color: var(--tomato); }
+.sl-pic { background: #fff; object-fit: contain; }
+.sl-foot { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+.sl-foot .pill { margin-right: auto; }
+.dl-tabs button { white-space: nowrap; padding-left: 2px; padding-right: 2px; font-size: 12px; gap: 3px; }

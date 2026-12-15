@@ -39,6 +39,61 @@ export async function refreshFromLedger() {
   await loadDeals(true);
   return r.deals;
 }
+// ---------- store sales: this week's flyers, whether or not the house has the thing ----------
+// Kept apart from the Ledger's offers: these are the store's advertised prices, and don't count as money saved by themselves.
+const SCACHE = 'shelfstock.sales';
+let sales = (() => { try { return JSON.parse(localStorage.getItem(SCACHE)) || null; } catch { return null; } })() || { list: [], fetchedAt: null, gotAt: 0 };
+export const salesAt = () => sales.fetchedAt;
+export async function loadSales(force = false) {
+  const code = syncInfo().code; if (!code || (!force && Date.now() - sales.gotAt < 60 * 6e4)) return;
+  try {
+    const r = await fetch(URL_ + 'shelfstock_sales_get', { method: 'POST', headers: { apikey: KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_code: code }) });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const row = (await r.json())[0]; if (!row) return;
+    sales = { list: (Array.isArray(row.sales) ? row.sales : []).filter(x => x?.id && x.item), fetchedAt: row.fetched_at, gotAt: Date.now() }; hits = null;
+    try { localStorage.setItem(SCACHE, JSON.stringify(sales)); } catch { }
+    listeners.forEach(f => f(feed));
+  } catch { }
+}
+export async function refreshSales() { const { post } = await import('./brain.js'); const r = await post('/ask', { task: 'sales' }, 120000); await loadSales(true); return r.sales; }
+// a sale someone saw (Hannaford's ad can't be read for us): shared with the house, kept with the in-person checks
+export const ownSales = () => (state.dealChecks || []).filter(c => c.own).map(c => ({ id: c.id, own: true, by: c.by, store: c.store, item: c.item, cat: c.cat || 'other', label: `${money(c.price)}${c.unit === 'lb' ? '/lb' : ''}`, terms: c.note || '', price: c.price, n: 1, unit: c.unit || '', was: c.wasPrice, start: null, end: c.until, img: '', photo: c.photo }));
+export function addOwnSale({ store, item, price, wasPrice, unit, endDate, photo, cat, note }) {
+  const id = 'own-' + uid();
+  update(s => { s.dealChecks ||= []; s.dealChecks.push({ id, own: true, by: who(), ts: Date.now(), store, item, cat: cat || 'other', unit: unit === 'lb' ? 'lb' : '', price: Number(price) || null, wasPrice: Number(wasPrice) || null, amount: null, minQty: null, endDate: endDate || null, photo: photo || null, note: note || '', until: endDate || addDays(today(), CHECK_DAYS) }); }, 'deal-check');
+  return id;
+}
+export const storeSales = () => [...ownSales(), ...sales.list].filter(x => !x.end || x.end >= today());
+export const saleById = id => storeSales().find(x => x.id === id) || null;
+// which flyer sales are for things on the list or in the house (worked out once, then again when either changes)
+// Flyers are full of near misses ("Milk" isn't milk chocolate or condensed milk), so a one-word thing has to be what
+// the sale IS: the last word of one of its choices, with nothing in front that makes it a different food.
+const OTHER_FOOD = new Set(['chocolate', 'condensed', 'evaporated', 'almond', 'oat', 'coconut', 'soy', 'cream', 'peanut', 'sweet', 'ice', 'cake', 'pie', 'candy', 'dog', 'cat', 'cocoa', 'ginger', 'frozen', 'canned']);
+function saleFit(f, x) {
+  const s = fit(f, x); if (!s) return 0;
+  const bw = new Set(words(x.brand)), nw = [...new Set(words(x.name))].filter(w => !bw.has(w)), last = nw[nw.length - 1]; if (!last) return 0;
+  for (const part of String(f.item).replace(/[®™©]/g, '').split(/\s+or\s+|,|\/|\d[\d.-]*\s*(?:oz|lb|ct|pk|pack)\b\.?/i)) {
+    const pw = words(part).filter(w => !['large', 'small', 'fresh', 'assorted', 'select', 'original'].includes(w)); if (!pw.length) continue;
+    if (nw.length > 1 && nw.every(w => pw.includes(w))) return s;
+    if (pw[pw.length - 1] === last && !pw.some(w => OTHER_FOOD.has(w) && !nw.includes(w))) return s;
+  }
+  return 0;
+}
+let hits = null, hitKey = '';
+export function saleHits() {
+  const key = `${today()}|${sales.gotAt}|${(state.dealChecks || []).length}|${state.items.length}|${state.shopping.map(e => e.id + (e.done ? 1 : 0)).join()}`;
+  if (hits && key === hitKey) return hits;
+  const m = new Map(), open = state.shopping.filter(e => !e.done);
+  for (const x of storeSales()) {
+    const f = { id: x.id, item: x.item }, e = open.map(y => ({ y, s: saleFit(f, y) })).filter(z => z.s).sort((a, b) => b.s - a.s)[0];
+    const it = e ? null : state.items.map(y => ({ y, s: saleFit(f, y) })).filter(z => z.s >= .6).sort((a, b) => b.s - a.s)[0];
+    if (e || it) m.set(x.id, { why: e ? 'On your list' : haveOf(it.y) ? 'You have this at home' : 'You buy this and you’re out', rank: e ? 3 : haveOf(it.y) ? 1 : 2, entryId: e?.y.id || null });
+  }
+  hits = m; hitKey = key; return m;
+}
+export const saleForEntry = e => { const h = saleHits(), st = storeName(e.store); return storeSales().filter(x => h.get(x.id)?.entryId === e.id && (!st || storeName(x.store) === st))[0] || null; };
+export function saleToList(x) { addToList({ name: x.item.split(/ or |,/)[0].trim().slice(0, 60), qty: x.n || 1, store: x.store, reason: `Sale: ${x.label}` }); }
+
 export const policyFor = store => feed.policies.find(p => storeName(p.store) === storeName(store)) || null;
 
 // ---------- one deal: what it costs, what it saves, how sure we are ----------
@@ -92,7 +147,9 @@ export function whyNot(d) {
 
 // ---------- matching deals to the house ----------
 const STOP = new Set(['any', 'the', 'and', 'with', 'or', 'of', 'for', 'size', 'family', 'mega', 'pack', 'each', 'qualifying', 'item', 'items', 'product', 'products', 'buy', 'cans', 'can', 'oz', 'fl', 'count', 'ct', 'lb', 'approx', 'package', 'full', 'mini', 'holiday', 'edition', 'organic', 'whole', 'grain', 'bags', 'bag', 'box', 'boxes']);
-const words = s => String(s || '').toLowerCase().replace(/['’]s\b/g, '').replace(/[^a-z ]+/g, ' ').split(/\s+/).filter(w => w.length > 2 && !STOP.has(w)).map(w => w.replace(/(ies)$/, 'y').replace(/s$/, ''));
+const wordCache = new Map();
+const words = s => { const k = String(s || ''); let w = wordCache.get(k); if (!w) { if (wordCache.size > 5000) wordCache.clear(); wordCache.set(k, w = split(k)); } return w; };
+const split = s => String(s || '').toLowerCase().replace(/['’]s\b/g, '').replace(/[^a-z ]+/g, ' ').split(/\s+/).filter(w => w.length > 2 && !STOP.has(w)).map(w => w.replace(/(ies)$/, 'y').replace(/s$/, ''));
 const dealFoodCache = new Map();
 const dealFood = d => { if (!dealFoodCache.has(d.id)) dealFoodCache.set(d.id, matchFood(String(d.item).split(/—|-|,/)[0])?.id || null); return dealFoodCache.get(d.id); };
 // how well a thing (item, list line) fits a deal: 0 = not at all

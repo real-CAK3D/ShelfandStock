@@ -47,22 +47,32 @@ export function dealSheet(d) {
 // ---------- the Deals page ----------
 let tab = 'us', storeOnly = '', q = '';
 export function dealsPage(start = 'us') {
-  tab = start; D.loadDeals();
+  tab = start; D.loadDeals(); D.loadSales();
   let un1 = null, un2 = null;
   openSheet({
     cls: 'shop-full deals-full', title: '🏷️ Deals & coupons', onClose: () => { un1?.(); un2?.(); },
-    html: `<div class="seg seg-sm dl-tabs" data-tabs>${[['us', '⭐ For us'], ['all', '🏷️ All'], ['book', '🎟️ Coupons'], ['saved', '💰 Saved']].map(([k, n]) => `<button data-t="${k}">${n}</button>`).join('')}</div><div class="dl-body" data-body></div>`,
+    html: `<div class="seg seg-sm dl-tabs" data-tabs>${[['us', '⭐ For us'], ['sales', '🛒 Sales'], ['all', '🏷️ Offers'], ['book', '🎟️ Coupons'], ['saved', '💰 Saved']].map(([k, n]) => `<button data-t="${k}">${n}</button>`).join('')}</div><div class="dl-body" data-body></div>`,
     onMount: (b, close) => {
       const body = $('[data-body]', b);
       const draw = () => {
         $$('[data-t]', b).forEach(x => x.classList.toggle('on', x.dataset.t === tab));
-        body.innerHTML = tab === 'book' ? bookHTML() : tab === 'saved' ? savedHTML() : dealsHTML();
+        body.innerHTML = tab === 'book' ? bookHTML() : tab === 'saved' ? savedHTML() : tab === 'sales' ? salesHTML() : dealsHTML();
         const s = $('[data-q]', body); if (s) { s.value = q; s.oninput = () => { q = s.value; const p = s.selectionStart; draw(); const n = $('[data-q]', body); n.focus(); n.setSelectionRange(p, p); }; }
       };
-      $('[data-tabs]', b).onclick = e => { const t = e.target.closest('[data-t]'); if (t) { tab = t.dataset.t; haptic(); draw(); } };
+      $('[data-tabs]', b).onclick = e => { const t = e.target.closest('[data-t]'); if (t) { tab = t.dataset.t; storeOnly = ''; q = ''; saleMax = 40; haptic(); draw(); } };
       wireCards(body, draw);
       body.addEventListener('click', async e => {
-        const so = e.target.closest('[data-so]'); if (so) { storeOnly = so.dataset.so; haptic(); return draw(); }
+        const so = e.target.closest('[data-so]'); if (so) { storeOnly = so.dataset.so; saleMax = 40; haptic(); return draw(); }
+        const sc = e.target.closest('[data-sc]'); if (sc) { saleCat = sc.dataset.sc; saleMax = 40; haptic(); return draw(); }
+        if (e.target.closest('[data-more]')) { saleMax += 60; return draw(); }
+        const sl = e.target.closest('[data-slist]'); if (sl) { const x = D.saleById(sl.dataset.slist); if (x) { D.saleToList(x); haptic(); toast(`${x.item.slice(0, 40)} → list`, { icon: '🛒' }); } return; }
+        const sd = e.target.closest('[data-sdel]'); if (sd) { if (await confirmBox('Take this sale down for everyone?', { ok: 'Remove', danger: true })) D.unconfirm(sd.dataset.sdel); return; }
+        if (e.target.closest('[data-addsale]')) return addSaleSheet(draw);
+        if (e.target.closest('[data-srefresh]')) {
+          const btn = e.target.closest('[data-srefresh]'); btn.disabled = true; btn.textContent = 'Reading the flyers…';
+          try { const r = await D.refreshSales(); toast(`${r.sales} sales this week`, { icon: '🔄' }); } catch { await D.loadSales(true); toast('nukebox didn’t answer; showing the last copy', { icon: '📡' }); }
+          return draw();
+        }
         if (e.target.closest('[data-refresh]')) {
           const btn = e.target.closest('[data-refresh]'); btn.disabled = true; btn.textContent = 'Asking nukebox…';
           try { const r = await D.refreshFromLedger(); toast(r ? `${r.deals} offers · ${r.added} new, ${r.gone} gone, ${r.changed} changed` : 'Up to date', { icon: '🔄' }); }
@@ -83,6 +93,60 @@ export function dealsPage(start = 'us') {
     },
   });
 }
+// ---------- store sales (this week's flyers) ----------
+let saleCat = '', saleMax = 40;
+const SALE_CATS = [['meat', '🥩', 'Meat & fish'], ['produce', '🥬', 'Produce'], ['dairy', '🧀', 'Dairy & eggs'], ['bakery', '🍞', 'Bakery'], ['pantry', '🥫', 'Pantry'], ['frozen', '🧊', 'Frozen'], ['snacks', '🍪', 'Snacks'], ['drinks', '🥤', 'Drinks'], ['home', '🧻', 'Household'], ['pet', '🐶', 'Pets'], ['other', '🛒', 'Other']];
+const saleEm = c => (SALE_CATS.find(x => x[0] === c) || SALE_CATS[10])[1];
+export function saleCard(x) {
+  const h = D.saleHits().get(x.id), left = x.end ? Math.round((new Date(x.end + 'T12:00') - new Date(today() + 'T12:00')) / 864e5) : null, soon = x.start && x.start > today();
+  const em = `<span class="dl-pic dl-em">${saleEm(x.cat)}</span>`, img = x.photo ? imgTag('photo:' + x.photo, 'class="dl-pic"') : x.img ? `<img class="dl-pic sl-pic" src="${attr(x.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.outerHTML=this.dataset.em" data-em="${attr(em)}">` : em;
+  const weigh = x.cat === 'meat' && !x.unit && x.price && x.n === 1 && /roast|steak|rib|loin|brisket|ham\b|whole|breast|thigh/i.test(x.item);
+  return `<div class="dl-card sl-card" data-sale="${attr(x.id)}"><div class="dl-top">${img}<div class="dl-what"><b>${esc(x.item)}</b><small>${esc(x.store)}${x.own ? ` · seen by ${esc(firstName(x.by))}` : ' flyer'}</small>${h ? `<small class="dl-why">⭐ ${esc(h.why)}</small>` : ''}</div></div>
+    <div class="dl-money"><span class="dl-now ${x.label.length > 14 ? 'dl-lbl' : ''}">${esc(x.label)}</span>${x.was ? `<s>${money(x.was)}</s><span class="dl-off">−${money(x.was - x.price)} (${Math.round((1 - x.price / x.was) * 100)}%)</span>` : ''}${weigh ? '<span class="dl-unit">likely per lb; the flyer doesn’t say</span>' : ''}</div>
+    ${x.terms ? `<small class="muted">${esc(x.terms)}</small>` : ''}
+    <div class="sl-foot"><span class="pill ${left != null && left <= 2 ? 'bad' : ''}">⏳ ${soon ? `Starts ${new Date(x.start + 'T12:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}` : endText(left)}</span>${x.own ? `<button class="btn btn-sm btn-ghost" data-sdel="${attr(x.id)}" aria-label="Remove">🗑️</button>` : ''}<button class="btn btn-sm btn-sage" data-slist="${attr(x.id)}">＋ List</button></div></div>`;
+}
+function salesHTML() {
+  const all = D.storeSales(), ql = q.trim().toLowerCase(), h = D.saleHits();
+  const stores = [...new Set(['Hannaford', ...all.map(x => x.store)])].sort();
+  const inStore = all.filter(x => !storeOnly || x.store === storeOnly), cats = SALE_CATS.filter(([c]) => inStore.some(x => x.cat === c));
+  if (saleCat && !cats.some(c => c[0] === saleCat)) saleCat = '';
+  const list = inStore.filter(x => (!saleCat || x.cat === saleCat) && (!ql || ql.split(/\s+/).every(w => `${x.item} ${x.store}`.toLowerCase().includes(w))))
+    .sort((a, b) => (h.get(b.id)?.rank || 0) - (h.get(a.id)?.rank || 0) || !!b.own - !!a.own || SALE_CATS.findIndex(c => c[0] === a.cat) - SALE_CATS.findIndex(c => c[0] === b.cat));
+  return `<div class="dl-head"><span>${all.length} sales near Lewiston · updated ${ago(Date.parse(D.salesAt()))}</span><button class="link" data-srefresh>🔄 Check now</button></div>
+    <p class="small muted dl-intro">Everything on sale, even things you don’t usually buy. Yours come first.</p>
+    <button class="btn btn-ghost btn-block" data-addsale style="margin-bottom:8px">＋ Add a sale I saw</button>
+    <input class="input" data-q placeholder="Search sales… (rib roast)" style="margin-bottom:8px">
+    <div class="chips" style="margin:0 0 6px"><button class="chip ${!storeOnly ? 'on' : ''}" data-so="">All stores</button>${stores.map(s => `<button class="chip ${storeOnly === s ? 'on' : ''}" data-so="${attr(s)}">${esc(s)} <span class="n">${all.filter(x => x.store === s).length}</span></button>`).join('')}</div>
+    <div class="chips" style="margin:0 0 8px"><button class="chip ${!saleCat ? 'on' : ''}" data-sc="">Everything</button>${cats.map(([c, e, n]) => `<button class="chip ${saleCat === c ? 'on' : ''}" data-sc="${c}">${e} ${esc(n)}</button>`).join('')}</div>
+    ${!storeOnly || storeOnly === 'Hannaford' ? `<p class="dl-tip">Hannaford doesn’t let apps read its ad. <a href="https://www.hannaford.com/savings" target="_blank" rel="noopener">Open Hannaford’s savings ↗</a> and add the good ones here, so the whole house sees them.</p>` : ''}
+    ${list.slice(0, saleMax).map(saleCard).join('') || `<div class="empty"><span class="big">🛒</span>${all.length ? 'No sales match that.' : 'No sales yet. Tap Check now.'}</div>`}
+    ${list.length > saleMax ? `<button class="btn btn-ghost btn-block" data-more>Show more (${list.length - saleMax})</button>` : ''}`;
+}
+export function saleSheet(x) { openSheet({ title: '🛒 On sale', html: saleCard(x), onMount: (b, close) => { $('[data-slist]', b).onclick = () => { D.saleToList(x); haptic(); toast('On the list', { icon: '🛒' }); close(); }; $('[data-sdel]', b)?.addEventListener('click', () => { D.unconfirm(x.id); close(); }); } }); }
+function addSaleSheet(after) {
+  let photo = null; const names = [...new Set(D.LOCAL_STORES.map(s => s.name))];
+  openSheet({
+    title: '🛒 A sale I saw',
+    html: `<label class="field"><span>Store</span><select class="input" data-s>${names.map(n => `<option ${n === (storeOnly || 'Hannaford') ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></label>
+      <label class="field"><span>What’s on sale</span><input class="input" data-w placeholder="Prime rib roast" maxlength="120"></label>
+      <div class="row" style="gap:8px"><label class="field grow"><span>Sale price</span><input class="input" data-p inputmode="decimal"></label><label class="field grow"><span>Regular (if shown)</span><input class="input" data-was inputmode="decimal"></label></div>
+      <div class="row" style="gap:8px"><label class="field grow"><span>Priced</span><select class="input" data-u><option value="">each</option><option value="lb">per lb</option></select></label><label class="field grow"><span>Kind</span><select class="input" data-c>${SALE_CATS.map(([c, e, n]) => `<option value="${c}">${e} ${esc(n)}</option>`).join('')}</select></label></div>
+      <label class="field"><span>Ends (blank = a week)</span><input class="input" type="date" data-end min="${today()}"></label>
+      <button class="btn btn-ghost btn-block" data-photo style="margin-bottom:8px">📷 Photo of the flyer or tag</button>
+      <button class="btn btn-brass btn-block" data-ok>Share with the house</button>`,
+    onMount: (b, close) => {
+      const v = s => $(s, b).value.trim(), n = s => Number(v(s).replace(/[^0-9.]/g, '')) || 0;
+      $('[data-photo]', b).onclick = async () => { const id = await takePhoto(); if (id) { photo = id; $('[data-photo]', b).textContent = '📷 Photo saved'; } };
+      $('[data-ok]', b).onclick = () => {
+        if (!v('[data-w]') || !n('[data-p]')) return toast('Type what it is and the sale price', { icon: '🛒' });
+        D.addOwnSale({ store: v('[data-s]'), item: v('[data-w]'), price: n('[data-p]'), wasPrice: n('[data-was]') > n('[data-p]') ? n('[data-was]') : null, unit: v('[data-u]'), cat: v('[data-c]'), endDate: v('[data-end]') || null, photo });
+        haptic(30); close(); toast('Everyone can see it now', { icon: '🛒' }); after?.();
+      };
+    },
+  });
+}
+
 function dealsHTML() {
   const f = D.dealFeed(), ch = f.changes || {}, recent = ch.at && Date.now() - Date.parse(ch.at) < 3 * 864e5;
   const head = `<div class="dl-head"><span>${f.deals.length} offers · updated ${ago(Date.parse(f.fetchedAt))}${recent && (ch.added?.length || ch.gone?.length || ch.changed?.length) ? ` · <b>${ch.added?.length || 0} new, ${ch.gone?.length || 0} gone, ${ch.changed?.length || 0} changed</b>` : ''}</span><button class="link" data-refresh>🔄 Check now</button></div>
@@ -92,7 +156,7 @@ function dealsHTML() {
   const sav = `<div class="dl-totals"><div><small>Counts now</small><b>${money(ls.sure)}</b></div><div><small>If you check the rest</small><b class="muted">+${money(ls.maybe)}</b></div><small class="dl-note">On your list. Leads only count once the Ledger or someone here has checked them.</small></div>`;
   if (tab === 'us') {
     const recs = D.forTheHouse();
-    return head + sav + (recs.length ? `<p class="small muted dl-intro">Deals on things your house uses, best first.</p>${recs.map(r => dealCard(r.d, { why: r.why, item: r.item })).join('')}` : `<div class="empty"><span class="big">🔍</span>Nothing on sale matches your kitchen right now.<br><span class="small">See All for every offer.</span></div>`);
+    return head + sav + (recs.length ? `<p class="small muted dl-intro">Deals on things your house uses, best first.</p>${recs.map(r => dealCard(r.d, { why: r.why, item: r.item })).join('')}` : `<div class="empty"><span class="big">🔍</span>Nothing on sale matches your kitchen right now.<br><span class="small">See Sales for everything on sale this week.</span></div>`);
   }
   const stores = [...new Set(f.deals.map(d => d.store))].sort();
   const ql = q.trim().toLowerCase(), order = { mine: 0, verified: 1, check: 2, expired: 3 };

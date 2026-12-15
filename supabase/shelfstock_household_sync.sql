@@ -103,3 +103,7 @@ revoke all on shelfstock.photos from public, anon, authenticated;
 --   nukebox/tote-deals.mjs posts a cleaned copy of the Lewiston Savings Ledger's /api/deals + /api/policies every 6 hours
 -- public.shelfstock_deals_get(code) -> (deals, policies, changes, fetched_at)
 -- (full function bodies applied via the Supabase migration of the same name)
+-- ---- migration shelfstock_sales_feed: weekly store sales (1.31.0) ----
+-- shelfstock.sales_feed (household_id pk, sales jsonb, fetched_at); RLS on, reached only through:
+-- public.shelfstock_sales_put(code, sales[]) -> count   (nukebox/tote-sales.mjs, every 12 hours)
+-- public.shelfstock_sales_get(code) -> (sales, fetched_at)

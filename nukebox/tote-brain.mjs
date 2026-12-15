@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { hear } from './tote-ears.mjs';
 import { backup, status, weekly } from './tote-backup.mjs';
 import { refreshDeals, dealsEvery } from './tote-deals.mjs';
+import { refreshSales, salesEvery } from './tote-sales.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CODE = JSON.parse(fs.readFileSync(path.join(HERE, 'house.json'), 'utf8')).code.toUpperCase().trim();
@@ -77,6 +78,7 @@ async function handle(b) {
   recent.push(now); busy++;
   try {
     if (b.task === 'backup') return { id: b.id, backup: await backup(CODE) };
+    if (b.task === 'sales') return { id: b.id, sales: await refreshSales(CODE) };
     if (b.task === 'deals') return { id: b.id, deals: await refreshDeals(CODE) };
     if (b.task === 'hear') {
       const words = Array.isArray(b.words) ? b.words.slice(0, 80).map(w => String(w).slice(0, 40)) : [];
@@ -116,4 +118,4 @@ function connect() {
   ws.onclose = () => { clearInterval(beat); setTimeout(connect, 4000 + Math.random() * 4000); };
   ws.onerror = () => { };
 }
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) { connect(); weekly(CODE); dealsEvery(CODE); console.log(`Tote's brain: ${MODEL}`); }
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) { connect(); weekly(CODE); dealsEvery(CODE); salesEvery(CODE); console.log(`Tote's brain: ${MODEL}`); }

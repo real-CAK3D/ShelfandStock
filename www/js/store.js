@@ -9,7 +9,7 @@ import { iso } from './data/holidays.js';
 const KEY = 'shelfstock.state';
 const OLD_KEY = 'larder.state'; // before the rename to Shelf & Stock
 const VERSION = 20;
-export const APP_VERSION = '1.30.0'; // shown in Settings; android/app/build.gradle's versionName matches it
+export const APP_VERSION = '1.31.0'; // shown in Settings; android/app/build.gradle's versionName matches it
 
 // Who is signed in on this phone (see services/people.js); read directly to avoid an import cycle.
 export const who = () => { try { return localStorage.getItem('shelfstock.session'); } catch { return null; } };
@@ -177,7 +177,7 @@ export function sanitize(s) {
   // coupons and deal checks: text, numbers, dates, photo ids and https links only
   const txt = (v, n) => String(v ?? '').slice(0, n), num = v => Number.isFinite(Number(v)) ? Number(v) : 0, dd = v => /^\d{4}-\d\d-\d\d$/.test(v || '') ? v : null;
   if (s.coupons) s.coupons = (Array.isArray(s.coupons) ? s.coupons : []).filter(c => c?.id).slice(-400).map(c => ({ ...c, id: txt(c.id, 30), store: txt(c.store, 50), item: txt(c.item, 160), valueLabel: txt(c.valueLabel, 60), amount: num(c.amount), minQty: Math.max(1, num(c.minQty) || 1), code: txt(c.code, 120).replace(/[<>\x22'`]/g, ''), format: txt(c.format, 20), photo: photoId(c.photo), endDate: dd(c.endDate), note: txt(c.note, 300), sourceUrl: /^https:\/\/[^\s\x22'<>`]+$/i.test(c.sourceUrl || '') ? txt(c.sourceUrl, 400) : '', kind: ['coupon', 'loyalty', 'rebate'].includes(c.kind) ? c.kind : 'coupon', dealId: c.dealId ? txt(c.dealId, 80) : null, uses: (Array.isArray(c.uses) ? c.uses : []).slice(-50).map(u => ({ ts: num(u.ts), by: txt(u.by, 30), amount: num(u.amount) })), gone: !!c.gone }));
-  if (s.dealChecks) s.dealChecks = (Array.isArray(s.dealChecks) ? s.dealChecks : []).filter(c => c?.id).slice(-300).map(c => ({ ...c, id: txt(c.id, 80), store: txt(c.store, 50), item: txt(c.item, 160), note: txt(c.note, 300), photo: photoId(c.photo), endDate: dd(c.endDate), until: dd(c.until), price: num(c.price) || null, wasPrice: num(c.wasPrice) || null, amount: num(c.amount) || null, minQty: num(c.minQty) || null, ts: num(c.ts) }));
+  if (s.dealChecks) s.dealChecks = (Array.isArray(s.dealChecks) ? s.dealChecks : []).filter(c => c?.id).slice(-300).map(c => ({ ...c, id: txt(c.id, 80), store: txt(c.store, 50), item: txt(c.item, 160), note: txt(c.note, 300), photo: photoId(c.photo), endDate: dd(c.endDate), until: dd(c.until), price: num(c.price) || null, wasPrice: num(c.wasPrice) || null, amount: num(c.amount) || null, minQty: num(c.minQty) || null, ts: num(c.ts), ...(c.own ? { own: true, by: txt(c.by, 30), unit: c.unit === 'lb' ? 'lb' : '', cat: txt(c.cat, 12) } : {}) }));
   if (s.savings) s.savings = (Array.isArray(s.savings) ? s.savings : []).filter(r => r?.id).slice(-2000).map(r => ({ ...r, id: txt(r.id, 30), store: txt(r.store, 50), what: txt(r.what, 160), amount: num(r.amount), ts: num(r.ts) }));
   for (const b of s.boxes || []) { b.code = String(b.code ?? '').slice(0, 12); b.color = b.color ? cleanColor(b.color) : null; b.photo = photoId(b.photo); b.inside = photoId(b.inside); }
   return s;
