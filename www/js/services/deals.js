@@ -56,7 +56,7 @@ export async function loadSales(force = false) {
   } catch { }
 }
 export async function refreshSales() { const { post } = await import('./brain.js'); const r = await post('/ask', { task: 'sales' }, 120000); await loadSales(true); return r.sales; }
-// a sale someone saw (Hannaford's ad can't be read for us): shared with the house, kept with the in-person checks
+// a sale someone saw (one the flyers missed): shared with the house, kept with the in-person checks
 export const ownSales = () => (state.dealChecks || []).filter(c => c.own).map(c => ({ id: c.id, own: true, by: c.by, store: c.store, item: c.item, cat: c.cat || 'other', label: `${money(c.price)}${c.unit === 'lb' ? '/lb' : ''}`, terms: c.note || '', price: c.price, n: 1, unit: c.unit || '', was: c.wasPrice, start: null, end: c.until, img: '', photo: c.photo }));
 export function addOwnSale({ store, item, price, wasPrice, unit, endDate, photo, cat, note }) {
   const id = 'own-' + uid();
@@ -64,6 +64,7 @@ export function addOwnSale({ store, item, price, wasPrice, unit, endDate, photo,
   return id;
 }
 export const storeSales = () => [...ownSales(), ...sales.list].filter(x => !x.end || x.end >= today());
+export const isCoupon = x => /^sc-/.test(x.id);   // a store's digital coupon, not a flyer price
 export const saleById = id => storeSales().find(x => x.id === id) || null;
 // which flyer sales are for things on the list or in the house (worked out once, then again when either changes)
 // Flyers are full of near misses ("Milk" isn't milk chocolate or condensed milk), so a one-word thing has to be what
@@ -84,15 +85,18 @@ export function saleHits() {
   const key = `${today()}|${sales.gotAt}|${(state.dealChecks || []).length}|${state.items.length}|${state.shopping.map(e => e.id + (e.done ? 1 : 0)).join()}`;
   if (hits && key === hitKey) return hits;
   const m = new Map(), open = state.shopping.filter(e => !e.done);
+  // only compare a sale with things that share a word or a food with it: there are hundreds of each
+  const index = l => { const by = new Map(), add = (k, y) => by.get(k)?.add(y) || by.set(k, new Set([y])); for (const y of l) { for (const w of [...words(y.name), ...words(y.brand)]) add(w, y); if (y.foodId) add('#' + y.foodId, y); } return f => { const s = new Set(); for (const k of [...words(f.item), '#' + dealFood(f)]) by.get(k)?.forEach(y => s.add(y)); return [...s]; }; };
+  const onList = index(open), atHome = index(state.items);
   for (const x of storeSales()) {
-    const f = { id: x.id, item: x.item }, e = open.map(y => ({ y, s: saleFit(f, y) })).filter(z => z.s).sort((a, b) => b.s - a.s)[0];
-    const it = e ? null : state.items.map(y => ({ y, s: saleFit(f, y) })).filter(z => z.s >= .6).sort((a, b) => b.s - a.s)[0];
+    const f = { id: x.id, item: x.item }, e = onList(f).map(y => ({ y, s: saleFit(f, y) })).filter(z => z.s).sort((a, b) => b.s - a.s)[0];
+    const it = e ? null : atHome(f).map(y => ({ y, s: saleFit(f, y) })).filter(z => z.s >= .6).sort((a, b) => b.s - a.s)[0];
     if (e || it) m.set(x.id, { why: e ? 'On your list' : haveOf(it.y) ? 'You have this at home' : 'You buy this and you’re out', rank: e ? 3 : haveOf(it.y) ? 1 : 2, entryId: e?.y.id || null });
   }
   hits = m; hitKey = key; return m;
 }
-export const saleForEntry = e => { const h = saleHits(), st = storeName(e.store); return storeSales().filter(x => h.get(x.id)?.entryId === e.id && (!st || storeName(x.store) === st))[0] || null; };
-export function saleToList(x) { addToList({ name: x.item.split(/ or |,/)[0].trim().slice(0, 60), qty: x.n || 1, store: x.store, reason: `Sale: ${x.label}` }); }
+export const saleForEntry = e => { const h = saleHits(), st = storeName(e.store); return storeSales().filter(x => !isCoupon(x)).filter(x => h.get(x.id)?.entryId === e.id && (!st || storeName(x.store) === st))[0] || null; };
+export function saleToList(x) { addToList({ name: x.item.split(/ or |,/)[0].trim().slice(0, 60), qty: x.n || Number(/· buy (\d+)/.exec(x.terms)?.[1]) || 1, store: x.store, reason: `${isCoupon(x) ? 'Coupon' : 'Sale'}: ${x.label}` }); }
 
 export const policyFor = store => feed.policies.find(p => storeName(p.store) === storeName(store)) || null;
 

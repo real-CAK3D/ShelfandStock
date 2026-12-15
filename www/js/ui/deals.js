@@ -105,24 +105,26 @@ export function saleCard(x) {
   const h = D.saleHits().get(x.id), left = x.end ? Math.round((new Date(x.end + 'T12:00') - new Date(today() + 'T12:00')) / 864e5) : null, soon = x.start && x.start > today();
   const em = `<span class="dl-pic dl-em">${saleEm(x.cat)}</span>`, img = x.photo ? imgTag('photo:' + x.photo, 'class="dl-pic"') : x.img ? `<img class="dl-pic sl-pic" src="${attr(x.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.outerHTML=this.dataset.em" data-em="${attr(em)}">` : em;
   const weigh = x.cat === 'meat' && !x.unit && x.price && x.n === 1 && /roast|steak|rib|loin|brisket|ham\b|whole|breast|thigh/i.test(x.item);
-  return `<div class="dl-card sl-card" data-sale="${attr(x.id)}"><div class="dl-top">${img}<div class="dl-what"><b>${esc(x.item)}</b><small>${esc(x.store)}${x.own ? ` · seen by ${esc(firstName(x.by))}` : ' flyer'}</small>${h ? `<small class="dl-why">⭐ ${esc(h.why)}</small>` : ''}</div></div>
+  return `<div class="dl-card sl-card" data-sale="${attr(x.id)}"><div class="dl-top">${img}<div class="dl-what"><b>${esc(x.item)}</b><small>${esc(x.store)}${x.own ? ` · seen by ${esc(firstName(x.by))}` : D.isCoupon(x) ? ' coupon' : ' flyer'}</small>${h ? `<small class="dl-why">⭐ ${esc(h.why)}</small>` : ''}</div></div>
     <div class="dl-money"><span class="dl-now ${x.label.length > 14 ? 'dl-lbl' : ''}">${esc(x.label)}</span>${x.was ? `<s>${money(x.was)}</s><span class="dl-off">−${money(x.was - x.price)} (${Math.round((1 - x.price / x.was) * 100)}%)</span>` : ''}${weigh ? '<span class="dl-unit">likely per lb; the flyer doesn’t say</span>' : ''}</div>
-    ${x.terms ? `<small class="muted">${esc(x.terms)}</small>` : ''}
-    <div class="sl-foot"><span class="pill ${left != null && left <= 2 ? 'bad' : ''}">⏳ ${soon ? `Starts ${new Date(x.start + 'T12:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}` : endText(left)}</span>${x.own ? `<button class="btn btn-sm btn-ghost" data-sdel="${attr(x.id)}" aria-label="Remove">🗑️</button>` : ''}<button class="btn btn-sm btn-sage" data-slist="${attr(x.id)}">＋ List</button></div></div>`;
+    ${x.terms ? `<small class="muted">${esc(x.terms.replace(' · no end date shown', ''))}</small>` : ''}
+    <div class="sl-foot"><span class="pill ${left != null && left <= 2 ? 'bad' : ''}">⏳ ${soon ? `Starts ${new Date(x.start + 'T12:00').toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}` : /no end date shown/.test(x.terms) ? 'No end date given' : endText(left)}</span>${x.own ? `<button class="btn btn-sm btn-ghost" data-sdel="${attr(x.id)}" aria-label="Remove">🗑️</button>` : ''}<button class="btn btn-sm btn-sage" data-slist="${attr(x.id)}">＋ List</button></div></div>`;
 }
 function salesHTML() {
-  const all = D.storeSales(), ql = q.trim().toLowerCase(), h = D.saleHits();
-  const stores = [...new Set(['Hannaford', ...all.map(x => x.store)])].sort();
+  // hundreds of store coupons would bury the sales, so they're listed on their own (a search looks through both)
+  const every = D.storeSales(), ql = q.trim().toLowerCase(), h = D.saleHits(), cps = every.filter(D.isCoupon), cpOnly = saleCat === 'coupon';
+  const all = cpOnly ? cps : ql ? every : every.filter(x => !D.isCoupon(x)), stores = [...new Set(['Hannaford', ...every.map(x => x.store)])].sort();
   const inStore = all.filter(x => !storeOnly || x.store === storeOnly), cats = SALE_CATS.filter(([c]) => inStore.some(x => x.cat === c));
-  if (saleCat && !cats.some(c => c[0] === saleCat)) saleCat = '';
-  const list = inStore.filter(x => (!saleCat || x.cat === saleCat) && (!ql || ql.split(/\s+/).every(w => `${x.item} ${x.store}`.toLowerCase().includes(w))))
+  if (saleCat && !cpOnly && !cats.some(c => c[0] === saleCat)) saleCat = '';
+  const list = inStore.filter(x => (!saleCat || cpOnly || x.cat === saleCat) && (!ql || ql.split(/\s+/).every(w => `${x.item} ${x.store}`.toLowerCase().includes(w))))
     .sort((a, b) => (h.get(b.id)?.rank || 0) - (h.get(a.id)?.rank || 0) || !!b.own - !!a.own || SALE_CATS.findIndex(c => c[0] === a.cat) - SALE_CATS.findIndex(c => c[0] === b.cat));
   const yours = all.filter(x => h.has(x.id)).length;
   return `<div class="dl-find"><input class="input" data-q placeholder="Search sales, like rib roast"><button class="btn btn-brass" data-addsale>＋ Add one</button></div>
     <div class="chips"><button class="chip ${!storeOnly ? 'on' : ''}" data-so="">All stores</button>${stores.map(s => `<button class="chip ${storeOnly === s ? 'on' : ''}" data-so="${attr(s)}">${esc(s)} <span class="n">${all.filter(x => x.store === s).length}</span></button>`).join('')}</div>
-    <div class="chips"><button class="chip ${!saleCat ? 'on' : ''}" data-sc="">Everything</button>${cats.map(([c, e, n]) => `<button class="chip ${saleCat === c ? 'on' : ''}" data-sc="${c}">${e} ${esc(n)}</button>`).join('')}</div>
-    <div class="dl-head"><span><b>${list.length}</b> on sale${!storeOnly && !saleCat && !ql && yours ? `, <b>${yours}</b> for you first` : ''}<br>Updated ${ago(Date.parse(D.salesAt()))}</span><button class="btn btn-sm btn-ghost" data-srefresh>🔄 Check now</button></div>
-    ${storeOnly === 'Hannaford' ? `<p class="dl-tip">Hannaford doesn’t let apps read its ad. <a href="https://www.hannaford.com/savings" target="_blank" rel="noopener">Open Hannaford’s savings ↗</a>, then tap “＋ Add one” for the good ones so the whole house sees them.</p>` : ''}
+    <div class="chips"><button class="chip ${!saleCat ? 'on' : ''}" data-sc="">Everything</button>${cps.length ? `<button class="chip ${cpOnly ? 'on' : ''}" data-sc="coupon">🎟️ Store coupons <span class="n">${cps.filter(x => !storeOnly || x.store === storeOnly).length}</span></button>` : ''}${cats.map(([c, e, n]) => `<button class="chip ${saleCat === c ? 'on' : ''}" data-sc="${c}">${e} ${esc(n)}</button>`).join('')}</div>
+    <div class="dl-head"><span><b>${list.length}</b> ${cpOnly ? 'coupons' : 'on sale'}${!storeOnly && (!saleCat || cpOnly) && !ql && yours ? `, <b>${yours}</b> for you first` : ''}<br>Updated ${ago(Date.parse(D.salesAt()))}</span><button class="btn btn-sm btn-ghost" data-srefresh>🔄 Check now</button></div>
+    ${cpOnly ? '<p class="dl-tip">Clip these on your own account with the store first, then they come off at the register.</p>' : ''}
+    ${storeOnly === 'Hannaford' && !all.some(x => x.store === 'Hannaford' && !x.own) ? `<p class="dl-tip">This week’s Hannaford ad isn’t in yet. <a href="https://www.hannaford.com/savings" target="_blank" rel="noopener">Open Hannaford’s savings ↗</a>, then tap “＋ Add one” for the good ones so the whole house sees them.</p>` : ''}
     <div class="dl-cards">${list.slice(0, saleMax).map(saleCard).join('')}</div>${list.length ? '' : `<div class="empty"><span class="big">🛒</span>${all.length ? 'No sales match that.' : 'No sales yet. Tap Check now.'}</div>`}
     ${list.length > saleMax ? `<button class="btn btn-brass btn-block" data-more>Show more (${list.length - saleMax} left)</button>` : list.length ? '<p class="dl-end">That’s all of them</p>' : ''}`;
 }

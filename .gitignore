@@ -10,5 +10,6 @@ android/local.properties
 nukebox/tote-brain.key
 nukebox/whisper/
 nukebox/house.json
+nukebox/storepages.json
 nukebox/*.log
 nukebox/backups/

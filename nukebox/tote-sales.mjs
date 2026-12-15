@@ -1,10 +1,12 @@
 // This week's store sales around Lewiston, whether or not the house has the thing. Read twice a day from the public flyer
 // search at Flipp (the same flyers the stores hand out) and posted to the household's sales feed. Hannaford isn't in
-// there and its site turns automated readers away, so people add Hannaford sales by hand in the app.
+// there and its site turns automated readers away; storepages.mjs keeps what was read in a real browser.
 // `node tote-sales.mjs --dry` prints what it would send.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { catOf, dayOf } from './cats.mjs';
+import { readStorePages } from './storepages.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const house = () => JSON.parse(fs.readFileSync(path.join(HERE, 'house.json'), 'utf8'));
@@ -12,22 +14,8 @@ const URL_ = 'https://rmshsswlodfvdffnlqdy.supabase.co/rest/v1/rpc/', KEY = 'sb_
 const ZIP = () => String(house().zip || '04240');
 const CHAINS = [[/^shaw/i, "Shaw's"], [/^walmart/i, 'Walmart'], [/^family dollar/i, 'Family Dollar'], [/^dollar general/i, 'Dollar General'], [/^dollar tree/i, 'Dollar Tree'], [/^save.?a.?lot/i, 'Save-A-Lot'], [/^hannaford/i, 'Hannaford']];
 const ASK = ["Shaw's", 'Walmart', 'Family Dollar', 'Dollar General', 'Save A Lot', 'beef', 'roast', 'steak', 'pork', 'ham', 'chicken', 'turkey', 'bacon', 'sausage', 'shrimp', 'salmon', 'fruit', 'berries', 'apples', 'potatoes', 'salad', 'vegetables', 'milk', 'cheese', 'yogurt', 'eggs', 'butter', 'bread', 'cereal', 'pasta', 'soup', 'snacks', 'chips', 'cookies', 'candy', 'ice cream', 'pizza', 'frozen', 'coffee', 'soda', 'juice', 'water', 'baking', 'dog food', 'detergent', 'paper towels'];
-// first match wins
-const CATS = [
-  ['pet', /\b(dog|cat|pet|puppy|kitten|purina|pedigree|milk-?bone|friskies|meow)\b/i],
-  ['home', /\b(detergent|paper towels?|bath tissue|toilet|tissues?|dish soap|cleaner|bleach|trash bags?|foil|wipes|napkins|tide|gain|downy|clorox|lysol|dawn|bounty|charmin|batter(y|ies))\b/i],
-  ['frozen', /\b(frozen|ice cream|pizza|popsicles?|novelties|entrees?|hot pockets|waffles|sherbet|gelato)\b/i],
-  ['drinks', /\b(soda|cola|coke|pepsi|juice|coffee|k-?cups?|tea|water|seltzer|energy|gatorade|drinks?|beer|wine|prosecco|lemonade|creamer)\b/i],
-  ['snacks', /\b(chips?|cookies?|crackers?|candy|chocolates?|snacks?|popcorn|pretzels?|nuts|granola|bars?|bites|doritos|lay'?s|m&m'?s|hershey'?s|reese'?s|nerds|goldfish|peanuts|almonds|cashews|ghirardelli|snak-?saks|kisses)\b/i],
-  ['pantry', /\b(soup|broth|stock|stuffing|gravy|pasta|sauce|rice|beans|cereal|oats|oatmeal|flour|sugar|baking|mix|oil|canned|peanut butter|jelly|dressing|mayo|ketchup|seasoning|spices?|pumpkin|syrup)\b/i],
-  ['dairy', /\b(milk|cheese|yogurts?|eggs?|butter|margarine|cheddar|mozzarella|cream|sour cream|cottage)\b/i],
-  ['meat', /\b(beef|steaks?|roasts?|ribs?|pork|ham|chicken|turkey|bacon|sausages?|lamb|veal|brisket|loin|hot dogs?|franks|meatballs?|shrimp|salmon|fish|haddock|cod|lobster|crab|scallops?|seafood|tilapia|clams?)\b/i],
-  ['produce', /\b(apples?|oranges?|clementines?|bananas?|grapes?|\w*berr(y|ies)|melons?|pineapples?|mangoe?s?|pears?|avocados?|potato(es)?|onions?|carrots?|lettuce|salads?|broccoli|squash|peppers?|tomato(es)?|celery|mushrooms?|cabbage|corn|beans|asparagus|lemons?|limes?|fruit|grapefruit|guacamole|hummus|hommus|vegetables?)\b/i],
-  ['bakery', /\b(bread|rolls?|bagels?|buns?|muffins?|cakes?|pies?|donuts?|croissants?|bakery|biscuits|tortillas?)\b/i],
-];
 const str = (v, n) => typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '';
 const num = v => v != null && v !== '' && Number.isFinite(Number(v)) && Number(v) > 0 ? Math.round(Number(v) * 100) / 100 : null;
-const dayOf = v => { const t = Date.parse(v); return Number.isFinite(t) ? new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(t) : null; };
 // the plain flyer picture (the search's own links are signed and stop working)
 function picture(u) {
   try { let raw = String(u || '').replace(/^http:/, 'https:'); if (!/^https:\/\/f\.wishabi\.net\//.test(raw)) raw = Buffer.from(new URL(raw).pathname.split('/').pop(), 'base64').toString('utf8').replace(/^http:/, 'https:'); raw = raw.replace('/extra_large.jpg', '/large.jpg'); return /^https:\/\/f\.wishabi\.net\/[\w./-]+$/.test(raw) ? raw : ''; } catch { return ''; }
@@ -35,7 +23,7 @@ function picture(u) {
 export function cleanSale(x) {
   const store = CHAINS.find(([re]) => re.test(String(x.merchant_name || '')))?.[1], name = str(x.name, 160);
   if (!store || !name || !/^\d+$/.test(String(x.flyer_item_id || x.id))) return null;
-  const cat = CATS.find(([, re]) => re.test(name))?.[0] || 'other', food = /food/i.test(x._L1 || '');
+  const cat = catOf(name), food = /food/i.test(x._L1 || '');
   if (!food && cat !== 'pet' && cat !== 'home') return null;             // toys and TVs aren't for a kitchen app
   if (!food && !/animals|home|health/i.test(x._L1 || '')) return null;
   const price = num(x.current_price), was = num(x.original_price), pre = str(x.pre_price_text, 40), post = str(x.post_price_text, 60), story = str(x.sale_story, 80);
@@ -65,8 +53,9 @@ export async function readSales() {
 }
 let running = null;
 export const refreshSales = code => running ||= (async () => {
-  const sales = await readSales();
-  if (!sales.length) throw new Error('no sales came back; keeping the last ones');
+  const flyers = await readSales();
+  if (!flyers.length) throw new Error('no sales came back; keeping the last ones');
+  const sales = [...readStorePages(), ...flyers];
   const r = await fetch(URL_ + 'shelfstock_sales_put', { method: 'POST', headers: { apikey: KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_code: code, p_sales: sales }), signal: AbortSignal.timeout(30000) });
   if (!r.ok) throw new Error(`sales_put HTTP ${r.status} ${await r.text()}`);
   return { sales: await r.json() };

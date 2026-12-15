@@ -21,11 +21,11 @@ import { recipeEditor } from './recipes.js';
 import { entryPic, listSheet, restockBoard } from '../ui/listadd.js';
 import { totals, unitPrice, budget, noteCross, finishWalk, walkSort, learned, forgetWalk } from '../services/trip.js';
 import { scanToCross, priceSheet, budgetSheet } from '../ui/shopscan.js';
-import { dealForEntry, listSavings, savingsFor, priceOf, trust, forTheHouse, saleForEntry, saleById, storeSales, saleHits } from '../services/deals.js';
+import { dealForEntry, listSavings, savingsFor, priceOf, trust, forTheHouse, saleForEntry, saleById, storeSales, saleHits, isCoupon } from '../services/deals.js';
 
 // the way in to this week's sales and the deals, with pictures of the ones for this house
 function saleBanner() {
-  const all = storeSales(), h = saleHits(), mine = all.filter(x => h.has(x.id)).sort((x, y) => h.get(y.id).rank - h.get(x.id).rank), seen = new Set();
+  const all = storeSales().filter(x => !isCoupon(x)), h = saleHits(), mine = all.filter(x => h.has(x.id)).sort((x, y) => h.get(y.id).rank - h.get(x.id).rank), seen = new Set();
   const pics = [...mine, ...all].filter(x => x.img && !seen.has(x.cat) && seen.add(x.cat)).slice(0, 3), n = forTheHouse().length;
   return `<button class="sale-banner" data-sales><span class="sb-t"><b>On sale this week</b><span>${all.length ? `${all.length} sales nearby${mine.length ? `, ${mine.length} on things you use` : ''}` : 'See what’s on sale nearby'}</span></span><span class="sb-p">${pics.map(x => `<img src="${attr(x.img)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">`).join('')}</span></button>
     <div class="row" style="margin:8px 12px 0;gap:8px"><button class="btn btn-ghost grow" data-deals>🎟️ Deals &amp; coupons${n ? ` (${n})` : ''}</button><button class="btn btn-ghost grow" data-whichstore>🧭 Which store?</button></div>`;
