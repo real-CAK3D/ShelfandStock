@@ -8,8 +8,8 @@ import { iso } from './data/holidays.js';
 
 const KEY = 'shelfstock.state';
 const OLD_KEY = 'larder.state'; // before the rename to Shelf & Stock
-const VERSION = 20;
-export const APP_VERSION = '1.32.0'; // shown in Settings; android/app/build.gradle's versionName matches it
+const VERSION = 21;
+export const APP_VERSION = '1.33.0'; // shown in Settings; android/app/build.gradle's versionName matches it
 
 // Who is signed in on this phone (see services/people.js); read directly to avoid an import cycle.
 export const who = () => { try { return localStorage.getItem('shelfstock.session'); } catch { return null; } };
@@ -26,12 +26,14 @@ function blank() {
   return {
     v: VERSION,
     zones: structuredClone(DEFAULT_ZONES),
-    items: [], shopping: [], events: [], recipes: [], favorites: [], history: [], members: [], trips: [], stores: [], prices: [], barcodes: [], boxes: shedBoxes(), approvals: [], subs: [], pace: [], walks: [], dealChecks: [], coupons: [], savings: [], pets: [structuredClone(PET_DEFAULT)],
+    items: [], shopping: [], events: [], recipes: [], favorites: [], history: [], members: [], trips: [], stores: [], prices: [], barcodes: [], boxes: shedBoxes(), approvals: [], subs: [], pace: [], walks: [], dealChecks: [], coupons: [], savings: [], cartPicks: [], carts: [], pets: [structuredClone(PET_DEFAULT)],
     settings: { onboarded: false, household: 2, tourDone: false, wood: 'walnut', cabinets: 'painted', season: 'auto', stapleIds: ['salt', 'black-pepper', 'vegetable-oil', 'olive-oil'], expiryWarnDays: 3, haptics: true },
   };
 }
 
 const MIGRATIONS = {
+  // v20 → v21: the exact products picked at each store, and the carts made from them
+  21: s => { s.cartPicks ||= []; s.carts ||= []; },
   // v19 → v20: deals checked in the store, the coupon book, and what was saved
   20: s => { s.dealChecks ||= []; s.coupons ||= []; s.savings ||= []; },
   // v18 → v19: each store's layout, learned from shopping trips
@@ -178,6 +180,9 @@ export function sanitize(s) {
   const txt = (v, n) => String(v ?? '').slice(0, n), num = v => Number.isFinite(Number(v)) ? Number(v) : 0, dd = v => /^\d{4}-\d\d-\d\d$/.test(v || '') ? v : null;
   if (s.coupons) s.coupons = (Array.isArray(s.coupons) ? s.coupons : []).filter(c => c?.id).slice(-400).map(c => ({ ...c, id: txt(c.id, 30), store: txt(c.store, 50), item: txt(c.item, 160), valueLabel: txt(c.valueLabel, 60), amount: num(c.amount), minQty: Math.max(1, num(c.minQty) || 1), code: txt(c.code, 120).replace(/[<>\x22'`]/g, ''), format: txt(c.format, 20), photo: photoId(c.photo), endDate: dd(c.endDate), note: txt(c.note, 300), sourceUrl: /^https:\/\/[^\s\x22'<>`]+$/i.test(c.sourceUrl || '') ? txt(c.sourceUrl, 400) : '', kind: ['coupon', 'loyalty', 'rebate'].includes(c.kind) ? c.kind : 'coupon', dealId: c.dealId ? txt(c.dealId, 80) : null, uses: (Array.isArray(c.uses) ? c.uses : []).slice(-50).map(u => ({ ts: num(u.ts), by: txt(u.by, 30), amount: num(u.amount) })), gone: !!c.gone }));
   if (s.dealChecks) s.dealChecks = (Array.isArray(s.dealChecks) ? s.dealChecks : []).filter(c => c?.id).slice(-300).map(c => ({ ...c, id: txt(c.id, 80), store: txt(c.store, 50), item: txt(c.item, 160), note: txt(c.note, 300), photo: photoId(c.photo), endDate: dd(c.endDate), until: dd(c.until), price: num(c.price) || null, wasPrice: num(c.wasPrice) || null, amount: num(c.amount) || null, minQty: num(c.minQty) || null, ts: num(c.ts), ...(c.own ? { own: true, by: txt(c.by, 30), unit: c.unit === 'lb' ? 'lb' : '', cat: txt(c.cat, 12) } : {}) }));
+  const line = l => ({ ...l, name: txt(l?.name, 140), brand: txt(l?.brand, 60), size: txt(l?.size, 40), emoji: txt(l?.emoji, 8), qty: Math.min(99, Math.max(1, Math.round(num(l?.qty)) || 1)), price: num(l?.price) || null });
+  if (s.cartPicks) s.cartPicks = (Array.isArray(s.cartPicks) ? s.cartPicks : []).filter(p => p?.id).slice(-600).map(p => ({ id: txt(p.id, 140), prod: num(p.prod), upc: txt(p.upc, 14).replace(/\D/g, ''), name: txt(p.name, 140), size: txt(p.size, 40), price: num(p.price) || null, img: /^https:\/\/i\d?\.peapod\.com\/[\w./-]+$/.test(p.img || '') ? p.img : '', by: txt(p.by, 30), ts: num(p.ts) }));
+  if (s.carts) s.carts = (Array.isArray(s.carts) ? s.carts : []).filter(c => c?.id).slice(-30).map(c => ({ ...c, id: txt(c.id, 30), store: txt(c.store, 50), status: c.status === 'ordered' ? 'ordered' : 'filled', how: txt(c.how, 12), day: dd(c.day) || '', time: txt(c.time, 30), total: num(c.total) || null, ts: num(c.ts), lines: (Array.isArray(c.lines) ? c.lines : []).slice(0, 150).map(line) }));
   if (s.savings) s.savings = (Array.isArray(s.savings) ? s.savings : []).filter(r => r?.id).slice(-2000).map(r => ({ ...r, id: txt(r.id, 30), store: txt(r.store, 50), what: txt(r.what, 160), amount: num(r.amount), ts: num(r.ts) }));
   for (const b of s.boxes || []) { b.code = String(b.code ?? '').slice(0, 12); b.color = b.color ? cleanColor(b.color) : null; b.photo = photoId(b.photo); b.inside = photoId(b.inside); }
   return s;

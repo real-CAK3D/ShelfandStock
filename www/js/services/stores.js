@@ -16,18 +16,21 @@ const BRAND = [[/walmart|target|kmart/i, '🏬'], [/costco|bj'?s|sam'?s club/i, 
 // The store's own product search, opened in its app or site: real aisle and today's price, the allowed way.
 const SEARCH = [
   [/walmart/i, q => `https://www.walmart.com/search?q=${q}`],
-  [/hannaford/i, q => `https://www.hannaford.com/search/product?form_state=searchForm&keyword=${q}`],
+  [/hannaford/i, q => `https://hannaford.com/product-search/${q}`],
   [/target/i, q => `https://www.target.com/s?searchTerm=${q}`],
   [/shaw/i, q => `https://www.shaws.com/shop/search-results.html?q=${q}`],
   [/stop ?& ?shop/i, q => `https://stopandshop.com/search?searchTerm=${q}`],
   [/price chopper|market 32/i, q => `https://www.pricechopper.com/search/?q=${q}`],
   [/costco/i, q => `https://www.costco.com/CatalogSearch?keyword=${q}`],
+  [/dollar general/i, q => `https://www.dollargeneral.com/product-search?q=${q}`],
+  [/family dollar/i, q => `https://www.familydollar.com/searchresults?Ntt=${q}`],
+  [/dollar tree/i, q => `https://www.dollartree.com/searchresults?Ntt=${q}`],
   [/aldi/i, q => `https://www.aldi.us/results?q=${q}`],
 ];
 export function storeSearchUrl(store, { name = '', brand = '', kind = '', barcode = '' } = {}) {
   const words = [brand, name, kind].filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
   const hit = SEARCH.find(([re]) => re.test(store || ''));
-  if (hit) return hit[1](encodeURIComponent(/walmart/i.test(store) && barcode ? barcode : words));
+  if (hit) return hit[1](encodeURIComponent(/walmart|hannaford/i.test(store) && barcode ? barcode : words));
   return `https://www.google.com/search?q=${encodeURIComponent(`${store || ''} ${words}`.trim())}`;
 }
 

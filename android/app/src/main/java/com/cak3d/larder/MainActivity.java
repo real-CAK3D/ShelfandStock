@@ -61,7 +61,7 @@ import org.json.JSONObject;
 public class MainActivity extends Activity {
     private static final String ORIGIN = "https://appassets.androidplatform.net";
     private static final String BG = "#2A180D";
-    private static final int REQ_FILE = 1, REQ_CAM = 2, REQ_LOC = 3, REQ_SHOT = 4, REQ_PICK = 5, REQ_STORE = 6, REQ_SPEAK = 7, REQ_MIC = 8, REQ_RECIPE = 9;
+    private static final int REQ_FILE = 1, REQ_CAM = 2, REQ_LOC = 3, REQ_SHOT = 4, REQ_PICK = 5, REQ_STORE = 6, REQ_SPEAK = 7, REQ_MIC = 8, REQ_RECIPE = 9, REQ_CART = 10;
 
     static volatile boolean inFront = false;
     @Override protected void onResume() { RepeatReceiver.stopAll(this); super.onResume(); inFront = true; }
@@ -485,6 +485,14 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> startActivityForResult(new Intent(MainActivity.this, StorePageActivity.class).putExtra(StorePageActivity.EXTRA_URL, url).putExtra(StorePageActivity.EXTRA_TITLE, title), REQ_STORE));
         }
 
+        // A store's site inside the app, to find things or make a cart. The job is data only: which script runs, and on
+        // which site, is fixed in CartPageActivity.
+        @JavascriptInterface
+        public void openCart(final String job) {
+            if (job == null || job.length() > 200000) return;
+            runOnUiThread(() -> startActivityForResult(new Intent(MainActivity.this, CartPageActivity.class).putExtra(CartPageActivity.EXTRA_JOB, job), REQ_CART));
+        }
+
         // A recipe site inside the app; what comes back is the recipe card the page publishes, if Save was tapped.
         @JavascriptInterface
         public void openRecipePage(final String url) {
@@ -623,6 +631,11 @@ public class MainActivity extends Activity {
             String aisle = result == RESULT_OK && data != null ? data.getStringExtra(StorePageActivity.EXTRA_AISLE) : null;
             String safe = aisle != null && aisle.matches("[A-Z0-9]{1,6}") ? aisle : "";
             web.evaluateJavascript("window.__storeAisleDone && window.__storeAisleDone('" + safe + "')", null);
+            return;
+        }
+        if (req == REQ_CART) {
+            String r = result == RESULT_OK && data != null ? data.getStringExtra(CartPageActivity.EXTRA_RESULT) : null;
+            web.evaluateJavascript("window.__cartDone && window.__cartDone(" + JSONObject.quote(r == null ? "" : r) + ")", null);
             return;
         }
         if (req == REQ_RECIPE) {

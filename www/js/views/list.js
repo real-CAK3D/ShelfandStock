@@ -12,7 +12,9 @@ import { labelWalk, dateSheet } from '../ui/itemSheet.js';
 import { actions } from '../router.js';
 import { tripBannerHTML, tripSheet, tripDetail, liveStripHTML } from '../ui/house.js';
 import { receiptFlow } from '../ui/receipt.js';
-import { cartFlow, fillCartSheet } from '../ui/cart.js';
+import { cartFlow } from '../ui/cart.js';
+import { makeCart } from '../ui/makecart.js';
+import { waitingCarts } from '../services/carts.js';
 import { me, memberById, firstName, avatar } from '../services/people.js';
 import { recallMatches, recallSheet } from '../services/recalls.js';
 import { unitPriceSheet } from '../ui/unitprice.js';
@@ -75,7 +77,7 @@ export function render(root) {
     <button class="btn btn-sage btn-block" style="margin:8px 12px 0;width:calc(100% - 24px)" data-shopmode>🛒 ${isShopping() ? 'Back to my shopping list' : 'Start shopping (full screen)'}</button>
     ${saleBanner()}
     <div class="row" style="margin:8px 12px 0;gap:8px"><button class="btn btn-ghost btn-sm grow" data-unitprice>⚖️ Which is cheaper?</button><button class="btn btn-ghost btn-sm grow" data-recipephoto>📖 Recipe photo</button><button class="btn btn-ghost btn-sm grow ${recalls.length ? 'recall-btn' : ''}" data-recalls>🛡️ ${recalls.length ? `${recalls.length} recall${recalls.length > 1 ? 's' : ''} to check` : 'Recalls'}</button></div>
-    <div class="row" style="margin:8px 12px 0;gap:8px"><button class="btn btn-ghost btn-sm grow" data-fromcart>🛒 List from a cart</button><button class="btn btn-ghost btn-sm grow" data-fillcart>📤 Fill a pickup cart</button></div>
+    <div class="row" style="margin:8px 12px 0;gap:8px"><button class="btn btn-ghost btn-sm grow" data-fromcart>📸 List from a cart</button><button class="btn btn-ghost btn-sm grow" data-fillcart>🛒 Make a cart${waitingCarts().length ? ` (${waitingCarts().length})` : ''}</button></div>
     <div class="row" style="margin:8px 12px 0;gap:8px"><button class="btn btn-ghost btn-sm grow" data-note>📣 Message the house</button><button class="btn btn-ghost btn-sm grow" data-lights>💡 List widget</button></div>
     <button class="btn btn-brass btn-block" style="margin:8px 12px 0;width:calc(100% - 24px)" data-board>🧺 Restock from pictures</button>
     <div class="addbar" data-tour="list-add"><input class="input" placeholder="Add to list… (e.g. 2 lb apples)" data-new autocomplete="off"><button class="btn btn-brass" data-addnew aria-label="Add">${icon('plus')}</button></div>
@@ -142,7 +144,7 @@ export function render(root) {
     if (e.target.closest('[data-board]')) return restockBoard();
     if (e.target.closest('[data-note]')) return import('../ui/note.js').then(m => m.noteSheet());
     if (e.target.closest('[data-lights]')) return import('../ui/note.js').then(m => m.lightSheet());
-    if (e.target.closest('[data-fillcart]')) return fillCartSheet();
+    if (e.target.closest('[data-fillcart]')) return makeCart();
     if (e.target.closest('[data-unitprice]')) return unitPriceSheet();
     if (e.target.closest('[data-recipephoto]')) return recipeEditor({ fromPhoto: true }); // read a recipe, add what's missing
     if (e.target.closest('[data-recalls]')) return recallSheet();

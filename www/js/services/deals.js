@@ -70,7 +70,7 @@ export const saleById = id => storeSales().find(x => x.id === id) || null;
 // Flyers are full of near misses ("Milk" isn't milk chocolate or condensed milk), so a one-word thing has to be what
 // the sale IS: the last word of one of its choices, with nothing in front that makes it a different food.
 const OTHER_FOOD = new Set(['chocolate', 'condensed', 'evaporated', 'almond', 'oat', 'coconut', 'soy', 'cream', 'peanut', 'sweet', 'ice', 'cake', 'pie', 'candy', 'dog', 'cat', 'cocoa', 'ginger', 'frozen', 'canned']);
-function saleFit(f, x) {
+export function saleFit(f, x) {
   const s = fit(f, x); if (!s) return 0;
   const bw = new Set(words(x.brand)), nw = [...new Set(words(x.name))].filter(w => !bw.has(w)), last = nw[nw.length - 1]; if (!last) return 0;
   for (const part of String(f.item).replace(/[®™©]/g, '').split(/\s+or\s+|,|\/|\d[\d.-]*\s*(?:oz|lb|ct|pk|pack)\b\.?/i)) {
@@ -281,6 +281,7 @@ export const LOCAL_STORES = [
   { name: 'Family Dollar', address: 'North Temple Street, Lewiston', lat: 44.10266, lon: -70.16624, hours: '', setFirst: 'Smart Coupons are clipped to your phone number and only work in the store.', site: 'https://www.familydollar.com/smart-coupons/' },
   { name: 'Dollar Tree', address: '1035 Lisbon Street, Lewiston', lat: 44.0799, lon: -70.19584, hours: 'Mo-Sa 08:00-22:00; Su 09:00-20:00', setFirst: 'Bring the paper manufacturer coupon; one per item.', site: 'https://www.dollartree.com/terms' },
   { name: 'Dollar Tree', address: '61 Union Street, Auburn', lat: 44.10012, lon: -70.22895, hours: 'Mo-Sa 08:00-22:00; Su 09:00-21:00', setFirst: 'Bring the paper manufacturer coupon; one per item.', site: 'https://www.dollartree.com/terms' },
+  { name: "Bourque's Market", address: '644 Sabattus Street, Lewiston', lat: 44.1027, lon: -70.18178, hours: '', setFirst: 'Meat market. No online ordering found: call (207) 782-1385.', site: '' },
   { name: 'Save-A-Lot', address: '10 East Avenue, Lewiston', lat: 44.08597, lon: -70.20489, hours: '', setFirst: '', site: '' },
 ];
 export const storeKey = s => `${s.name}|${s.address}`;

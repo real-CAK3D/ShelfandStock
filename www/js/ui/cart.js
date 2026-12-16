@@ -1,9 +1,7 @@
-// To and from a store's online cart. Stores don't let other apps read or fill a cart, so: a list made from
-// screenshots of the cart (or text copied from it), and a walk through the list in the store's own app or site.
+// From a store's online cart: a list made from screenshots of it, or text copied from it. (Making one: makecart.js)
 
-import { state, addToList, storeName, fmtQty, parseQty } from '../store.js';
+import { state, addToList, storeName, parseQty } from '../store.js';
 import { readText, parseReceipt, matchName, cleanReceiptName, usingPhoneReader } from '../services/ocr.js';
-import { storeEmoji, storeSearchUrl } from '../services/stores.js';
 import { mergeReceipts } from './receipt.js';
 import { openSheet, esc, attr, icon, toast, haptic } from './dom.js';
 import { loader } from './loader.js';
@@ -88,30 +86,6 @@ function review(rows, store) {
         });
         close(); haptic(20); toast(`${n} added to your list`, { icon: '🛒' });
       };
-    },
-  });
-}
-
-// One item at a time in the store's own app or site, where you're signed in and tap Add to Cart yourself.
-export function fillCartSheet() {
-  const open = state.shopping.filter(e => !e.done);
-  const stores = [...new Set(['Hannaford', 'Walmart', ...open.map(e => storeName(e.store)).filter(Boolean)])];
-  let store = open.find(e => e.store)?.store ? storeName(open.find(e => e.store).store) : stores[0];
-  const opened = new Set();
-  openSheet({
-    title: '📤 Fill a pickup cart',
-    html: `<p class="muted" style="margin-top:0">Stores don’t let other apps fill a cart for you. So tap each thing to find it in the store’s app or site, add it to your cart there, and come back for the next.</p>
-      <div class="chips" data-cstores style="margin:0 -2px 10px"></div>
-      <div data-crows></div>`,
-    onMount: b => {
-      const draw = () => {
-        b.querySelector('[data-cstores]').innerHTML = stores.map(s => `<button class="chip ${s === store ? 'on' : ''}" data-st="${attr(s)}">${storeEmoji(s)} ${esc(s)}</button>`).join('');
-        b.querySelector('[data-crows]').innerHTML = open.length ? open.map(e => `<a class="irow cart-walk ${opened.has(e.id) ? 'seen' : ''}" style="width:100%" data-open="${e.id}" href="${attr(storeSearchUrl(store, e))}" target="_blank" rel="noopener"><span class="em">${opened.has(e.id) ? '✅' : e.emoji}</span><span class="t"><b>${esc(e.name)}</b><small>${fmtQty(e.qty)} ${esc(e.unit)}${[e.brand, e.kind, e.size].filter(Boolean).length ? ` · ${esc([e.brand, e.kind, e.size].filter(Boolean).join(' · '))}` : ''}</small></span>${icon('next')}</a>`).join('') : '<p class="muted">Your list is empty.</p>';
-      };
-      b.querySelector('[data-cstores]').onclick = e => { const c = e.target.closest('[data-st]'); if (c) { store = c.dataset.st; draw(); } };
-      // after the link has gone to the store, so the tap isn't lost to the redraw
-      b.querySelector('[data-crows]').onclick = e => { const a = e.target.closest('[data-open]'); if (a) { opened.add(a.dataset.open); setTimeout(draw, 300); } };
-      draw();
     },
   });
 }
