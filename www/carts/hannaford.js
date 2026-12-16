@@ -31,8 +31,17 @@
     }
     return { loc, lines: out };
   }
+  // A new guest cart starts at whichever store the site picks, which can be a town away. Move it to Lewiston the way the
+  // site's own store picker does: a trial run first, and only go ahead if nothing already in the cart would be lost.
+  // Someone signed in picked their own store, so that's left alone.
+  async function rightStore(c) {
+    if (c.serviceLocationId === LEWISTON || ((await api('/api/v1.0/current/user')).j?.userId || 2) !== 2) return c;
+    const move = action => api('/api/v1/cart/serviceLocation', 'PUT', { cartId: String(c.cartId), action, serviceLocation: String(LEWISTON) });
+    S.note = 'the Lewiston store'; const dry = await move('DRY_RUN'); if (!dry.ok || dry.j?.body?.msg !== 'ALL_PRODUCT_AVAILABLE') return c;
+    await wait(400); await move('ACCEPT_DRY_RUN'); return await cart() || c;
+  }
   async function fill(job) {
-    const c = await cart(); if (!c) throw new Error('nocart');
+    let c = await cart(); if (!c) throw new Error('nocart'); c = await rightStore(c);
     const have = new Map((c.items || []).map(x => [x.prodId, x.qty])), out = [];
     for (const l of job.lines) {
       S.i++; S.note = l.name; const want = Math.max(have.get(l.id) || 0, l.qty); // never lowers what's already there
@@ -42,7 +51,7 @@
     }
     // what counts is what the store's cart says it holds afterwards
     const now = await cart(), got = new Map((now?.items || []).map(x => [x.prodId, x.qty]));
-    return { added: job.lines.filter(l => (got.get(l.id) || 0) >= l.qty).map(l => l.k), total: now?.cartSubTotal ?? null, count: (now?.items || []).length };
+    return { added: job.lines.filter(l => (got.get(l.id) || 0) >= l.qty).map(l => l.k), store: [now?.serviceLocationModel?.address1, now?.serviceLocationModel?.city].filter(Boolean).join(', ').slice(0, 80), total: now?.cartSubTotal ?? null, count: (now?.items || []).length };
   }
   async function start(job) {
     if (S.state === 'run') return; Object.assign(S, { state: 'run', i: 0, n: job.lines.length, note: '', out: null });

@@ -182,7 +182,8 @@ public class CartPageActivity extends Activity {
                 result = s.optJSONObject("out"); if (result == null) result = new JSONObject();
                 if ("find".equals(mode)) { done(); return; }
                 int in = result.optJSONArray("added") == null ? 0 : result.optJSONArray("added").length(), want = job.optJSONArray("lines").length();
-                say(in + " of " + want + " are in your cart. Pick pickup or delivery and a time, check the total, and place the order up here yourself.");
+                String where = result.optString("store");
+                say(in + " of " + want + " are in your cart" + (where.isEmpty() ? "" : " at " + where) + ". Pick pickup or delivery and a time, check the total, and place the order up here yourself.");
                 ((View) main.getParent()).setVisibility(View.VISIBLE);
                 side.setVisibility(View.GONE); main.setEnabled(true); main.setText("Back to Shelf & Stock"); main.setOnClickListener(x -> done());
                 if (hannaford(cartUrl)) web.loadUrl(cartUrl);

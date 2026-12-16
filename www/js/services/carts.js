@@ -12,7 +12,7 @@ export const CART_STORES = [
   { name: "Shaw's", emoji: '🛒', how: 'walk', cart: 'https://www.shaws.com/erums/cart', note: 'You tap Add; sign in there first' },
   { name: 'Walmart', emoji: '🏬', how: 'walk', cart: 'https://www.walmart.com/cart', note: 'You tap Add' },
   { name: 'Dollar General', emoji: '💵', how: 'walk', cart: 'https://www.dollargeneral.com/cart', note: 'You tap Add' },
-  { name: 'Family Dollar', emoji: '💵', how: 'walk', cart: 'https://www.familydollar.com/cart', note: 'You tap Add' },
+  { name: 'Family Dollar', emoji: '💵', how: 'list', note: 'Sells in the store only; a list to carry' },
   { name: 'Dollar Tree', emoji: '💵', how: 'walk', cart: 'https://www.dollartree.com/cart', note: 'You tap Add' },
   { name: 'Market Basket', emoji: '🛒', how: 'list', note: 'A list to carry' },
   { name: "Bourque's Market", emoji: '🥩', how: 'list', phone: '207-782-1385', address: '644 Sabattus Street, Lewiston', note: 'A list to call in' },

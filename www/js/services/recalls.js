@@ -40,6 +40,9 @@ const LOOSE = new Set(['classic', 'original', 'natural', 'creamy', 'yellow', 'wh
 // only the product's own name counts: ingredient lists and directions mention everything ("cream", "wheat", "rice")
 const head = d => d.split(/\bingredients?\b|\bcontains\b|\bdirections?\b|\bdistributed\b/i)[0];
 
+const read = new WeakMap(); // a recall's wording never changes, so it's only broken into words once
+const told = rc => { let t = read.get(rc); if (!t) read.set(rc, t = { product: ` ${words(head(rc.desc)).join(' ')} `, firm: ` ${words(rc.firm).join(' ')} ` }); return t; };
+
 // Which of our items (and list entries) might be part of a recall. Barcode matches are certain; brand + food are "check the label".
 // Brand + food means: the brand as a whole phrase in the product name or the recalling firm, and every word of what the thing
 // is (the catalog food's name, e.g. "peanut butter") in the product name, not counting the brand's own words.
@@ -48,7 +51,7 @@ export function recallMatches() {
   const things = [...state.items.map(i => ({ ...i, where: 'kitchen' })), ...state.shopping.filter(e => !e.done).map(e => ({ ...e, where: 'list' }))];
   const out = [];
   for (const rc of cache.list) {
-    const product = ` ${words(head(rc.desc)).join(' ')} `, firm = ` ${words(rc.firm).join(' ')} `;
+    const { product, firm } = told(rc);
     const hits = [];
     for (const it of things) {
       const code = (it.barcode || '').replace(/^0+/, '');

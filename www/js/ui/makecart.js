@@ -104,6 +104,7 @@ export function makeCart() {
         const left = others().length, miss = at(store);
         return [`<h3 class="mc-h">${after.in.length ? `${things(after.in.length)} in your ${esc(store)} cart` : 'Nothing went in the cart'}</h3>
           ${after.total != null ? `<p class="mc-big">${money(after.total)} <small>in the whole cart before tax, by ${esc(store)}’s count</small></p>` : ''}
+          ${after.where ? `<p class="mc-p">📍 For the store at <b>${esc(after.where)}</b></p>` : ''}
           ${after.out.length ? `<div class="dl-not">Didn’t go in: ${esc(after.out.map(l => l.name).join(', '))}</div>` : ''}
           ${miss.length ? `<div class="dl-not">Not found at ${esc(store)}: ${esc(miss.map(l => l.name).join(', '))}</div>` : ''}
           ${after.cart ? `<div class="dl-card"><b class="mc-q">Did you place the order?</b><p class="mc-p">If you did, I’ll tick these off the list${day ? ' and put it on everyone’s trips' : ''}.</p><div class="mc-btns"><button class="btn btn-sage grow" data-ordered="${attr(after.cart.id)}">✓ Yes, ordered</button><button class="btn btn-ghost grow" data-notyet>Not yet</button></div></div>` : ''}
@@ -126,10 +127,10 @@ export function makeCart() {
         const got = Array.isArray(r.added) ? r.added : [];
         if (got.length) finish(ls.filter(l => got.includes(l.k)), ls, null);
       }
-      function finish(inn, all, total) {
+      function finish(inn, all, total, where = '') {
         const t = Number(total) > 0 ? Number(total) : null;
         for (const l of inn) l.in = true;
-        after = { in: inn, out: all.filter(l => !l.in), total: t, cart: inn.length ? C.saveCart(store, inn, { how, day, time: time === TIMES[0] ? '' : time.toLowerCase(), total: t }) : null };
+        after = { where: typeof where === 'string' ? where.slice(0, 80) : '', in: inn, out: all.filter(l => !l.in), total: t, cart: inn.length ? C.saveCart(store, inn, { how, day, time: time === TIMES[0] ? '' : time.toLowerCase(), total: t }) : null };
         for (const l of after.out) l.on = false;
         go('after');
       }
@@ -147,7 +148,7 @@ export function makeCart() {
         C.savePicks(store, ls); busy = true; let r; try { r = await C.fillHannaford(ls); } finally { busy = false; }
         if (r.refused) return byHand();
         const got = Array.isArray(r.added) ? r.added : [];
-        if (got.length || r.finished) finish(ls.filter(l => got.includes(l.k)), ls, r.total); else toast('The cart wasn’t filled', { icon: '🛒' });
+        if (got.length || r.finished) finish(ls.filter(l => got.includes(l.k)), ls, r.total, r.store); else toast('The cart wasn’t filled', { icon: '🛒' });
       }
 
       b.addEventListener('input', e => { if (e.target.matches('[data-q]')) { q = e.target.value; const c = e.target.selectionStart; draw(); const i = $('[data-q]', b); i.focus(); i.setSelectionRange(c, c); } });
